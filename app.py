@@ -5,6 +5,7 @@ import logging
 from copy import deepcopy
 from dataclasses import replace
 from threading import Thread
+from uuid import uuid4
 
 import gi
 
@@ -13,6 +14,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango
 
 import backend
+import bolt_pairing
 from action_ui import ActionHub
 from artwork import ASSETS, FILENAMES, Artwork, CatalogArtwork
 from device_client import DeviceClient
@@ -119,6 +121,7 @@ class Application(Adw.Application):
         self.profiles_available = False
         self.active_app = ""
         self.binding_error = None
+        self.pairing_update = None
         self.shortcut_status = "Atanan kısayollar uygulama açıkken çalışır."
         self.shortcut_group = None
         self.shortcut_expander = None
@@ -253,6 +256,15 @@ class Application(Adw.Application):
             GLib.idle_add(self.notify_error, value)
         elif event == "devices":
             GLib.idle_add(self.devices_detected, value)
+        elif event == "bolt":
+            GLib.idle_add(self.pairing_event, value)
+
+    def pairing_event(self, value):
+        if value["state"] == "paired":
+            self.refresh_devices(force=True)
+        if self.pairing_update is not None:
+            self.pairing_update(value)
+        return GLib.SOURCE_REMOVE
 
     def devices_detected(self, values):
         devices = [backend.Device(**value) for value in values]
@@ -717,8 +729,15 @@ class Application(Adw.Application):
         content = Adw.PreferencesGroup(
             title="Bağlantı yöntemi", margin_top=16, margin_bottom=22, margin_start=18, margin_end=18,
         )
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        body.append(content)
+        bolt = Adw.ActionRow(title="Logi Bolt", subtitle="Cihazını doğrudan Linogi ile eşleştir.")
+        pair = Gtk.Button(label="Eşleştir", valign=Gtk.Align.CENTER)
+        pair.add_css_class("suggested-action")
+        bolt.add_suffix(pair)
+        content.add(bolt)
         for title, description, desktop_id in (
-            ("Logi Bolt / Unifying", "USB alıcını bağla ve Solaar eşleştirme ekranını aç.",
+            ("Unifying", "Unifying alıcısı için Solaar eşleştirme ekranını aç.",
              "solaar.desktop"),
             ("Bluetooth", "Cihazı eşleştirme moduna al ve masaüstü Bluetooth ayarlarını aç.",
              "kcm_bluetooth.desktop"),
@@ -730,7 +749,126 @@ class Application(Adw.Application):
                 button.connect("clicked", lambda _button, app=desktop: app.launch([], None))
                 row.add_suffix(button)
             content.add(row)
-        toolbar.set_content(content)
+
+        paths = bolt_pairing.receivers()
+        picker = None
+        panel = Adw.PreferencesGroup(
+            title="Logi Bolt", margin_bottom=22, margin_start=18, margin_end=18,
+        )
+        body.append(panel)
+        if len(paths) > 1:
+            picker = Adw.ComboRow(title="Alıcı", model=Gtk.StringList.new(
+                [f"Bolt {index} · {path}" for index, path in enumerate(paths, 1)]
+            ))
+            panel.add(picker)
+        panel.set_visible(picker is not None)
+        status = Adw.ActionRow()
+        status.set_visible(False)
+        panel.add(status)
+        results = Adw.PreferencesGroup(margin_top=8, margin_bottom=16, margin_start=18, margin_end=18)
+        body.append(results)
+        found = []
+        session = None
+
+        def clear_results():
+            for row in found:
+                results.remove(row)
+            found.clear()
+
+        def message(title, subtitle=""):
+            panel.set_visible(True)
+            status.set_visible(True)
+            status.set_title(GLib.markup_escape_text(title))
+            status.set_subtitle(GLib.markup_escape_text(subtitle))
+
+        def send(job, **arguments):
+            try:
+                self.service.send(job, session=session, **arguments)
+                return True
+            except RuntimeError as error:
+                message("Bolt alıcısına bağlanılamadı", str(error))
+                return False
+
+        def select(candidate):
+            clear_results()
+            message("Eşleştirme başlatılıyor…")
+            if not send("bolt-select", candidate=candidate):
+                reset()
+
+        def reset():
+            nonlocal session
+            session = None
+            pair.set_label("Eşleştir")
+            pair.set_sensitive(True)
+            if picker is not None:
+                picker.set_sensitive(True)
+
+        def update(event):
+            if event["session"] != session:
+                return
+            state = event["state"]
+            name = event.get("name", "")
+            if state == "searching":
+                message("Bolt cihazları aranıyor…",
+                        "Cihazındaki Easy-Switch veya eşleştirme düğmesini ışık hızlı yanıp sönene kadar basılı tut.")
+            elif state == "found":
+                if not pair.get_sensitive():
+                    return
+                message("Cihazını seç", "Eşleştirmek istediğin cihazın yanındaki düğmeye bas.")
+                row = Adw.ActionRow(title=GLib.markup_escape_text(name))
+                choose = Gtk.Button(label="Eşleştir", valign=Gtk.Align.CENTER)
+                choose.connect("clicked", lambda _button: select(event["candidate"]))
+                row.add_suffix(choose)
+                found.append(row)
+                results.add(row)
+            elif state == "pairing":
+                clear_results()
+                message(f"{name} eşleştiriliyor…")
+            elif state == "code" and pair.get_sensitive():
+                message(event["code"], f"Bu kodu {name} üzerinde yaz, ardından Enter’a bas.")
+            elif state == "buttons" and pair.get_sensitive():
+                buttons = " → ".join("Sağ" if right else "Sol" for right in event["buttons"])
+                message(f"{name} üzerinde bu sırayla tıkla",
+                        f"{buttons}\nSonra sol ve sağ düğmeye birlikte bas.")
+            elif state in ("paired", "failed", "cancelled"):
+                clear_results()
+                if state == "paired":
+                    message("Eşleştirme tamamlandı", name)
+                elif state == "failed":
+                    message("Eşleştirme başarısız", event["message"])
+                else:
+                    message("Eşleştirme iptal edildi")
+                reset()
+
+        def start_or_cancel(_button):
+            nonlocal session
+            if session is not None:
+                clear_results()
+                message("Eşleştirme iptal ediliyor…")
+                pair.set_sensitive(False)
+                if not send("bolt-cancel"):
+                    reset()
+                return
+            session = uuid4().hex
+            path = None if picker is None else paths[picker.get_selected()]
+            if picker is not None:
+                picker.set_sensitive(False)
+            pair.set_label("İptal")
+            message("Bolt alıcısı açılıyor…")
+            if not send("bolt-start", path=path):
+                reset()
+
+        def closed(_dialog):
+            if session is not None:
+                send("bolt-cancel")
+            self.pairing_update = None
+
+        pair.connect("clicked", start_or_cancel)
+        dialog.connect("closed", closed)
+        self.pairing_update = update
+        scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, child=body,
+                                      propagate_natural_height=True, max_content_height=500)
+        toolbar.set_content(scroller)
         dialog.set_child(toolbar)
         dialog.present(self.window)
 

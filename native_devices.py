@@ -6,7 +6,7 @@ from functools import cached_property
 from pathlib import Path
 from struct import pack, unpack_from
 
-from hidpp_transport import Hidraw, SOFTWARE_IDS, hid_properties
+from hidpp_transport import Hidraw, SOFTWARE_IDS, hid_properties, is_bolt_receiver
 
 
 MODELS = {"B030": ("Logi POP Mouse", "mouse"), "B38F": ("POP Icon Keys", "keyboard")}
@@ -220,15 +220,8 @@ def discover(path, selected_slot, opened):
             continue
         bus, _vendor, product = parts
         model = product[-4:].upper()
-        receiver = bus == "0003" and model == "C548"
-        if receiver:
-            interface = (node / "device").resolve().parent / "bInterfaceNumber"
-            try:
-                if interface.read_text().strip() != "02":
-                    continue
-            except OSError:
-                continue
-        elif bus != "0005" or model not in MODELS:
+        receiver = is_bolt_receiver(node, bus, model)
+        if not receiver and (bus != "0005" or model not in MODELS):
             continue
         try:
             handle = Hidraw(devpath)

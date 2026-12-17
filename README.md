@@ -13,6 +13,8 @@ python app.py
 
 USB alıcısını bir kez çıkarıp yeniden tak. Bluetooth kullanıyorsan cihazı yeniden bağla. Uygulamayı normal kullanıcı olarak aç. Windows VM’ye geçirilmiş bir USB alıcısının önce Linux’a dönmesi gerekir. Diğer modeller için isteğe bağlı uyumluluk: `sudo pacman -S --needed solaar`.
 
+**Bolt eşleştirme:** Linogi’de **Cihaz ekle → Logi Bolt → Eşleştir** yolunu izle. Cihazın eşleştirme düğmesini ışık hızlı yanıp sönene kadar basılı tut, listeden cihazı seç ve istenirse cihaz üzerinde gösterilen doğrulama adımını tamamla. Bolt için Solaar gerekmez; Unifying eşleştirmesi Solaar üzerinden yapılır.
+
 Uygulama menüsüne eklemek için proje dizininden `desktop-file-install --dir="$HOME/.local/share/applications" --set-key=Exec --set-value="/usr/bin/python3 -B \"$PWD/app.py\"" io.github.Linogi.desktop` çalıştır. `assets/io.github.Linogi.svg` dosyasını `~/.local/share/icons/hicolor/scalable/apps/` dizinine kopyala.
 
 Ana sayfadaki cihazlar tek yatay sırada gösterilir. Dar veya kısa pencerede kartlar küçülür; sığmayan kartlara yan oklarla veya yatay kaydırmayla ulaşılır. **Model kataloğu** 285 ürün görseli içerir. Görseller gerektiğinde indirilip yerelde saklanır. Brio 100 gibi USB kameraların görüntü ayarları V4L2 ile yapılır. Bazı manuel ayarlar, karşılık gelen otomatik mod kapatıldıktan sonra görünür.

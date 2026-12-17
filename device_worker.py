@@ -7,6 +7,7 @@ from dataclasses import asdict
 from threading import Lock
 
 import backend
+import bolt_pairing
 import shortcuts
 
 
@@ -24,6 +25,8 @@ def main():
         send(event="ring", value=None)
 
     service = shortcuts.ShortcutService(lambda message: send(event="status", value=message), show_ring)
+    pairing = None
+    pairing_id = None
     try:
         for line in sys.stdin:
             request = json.loads(line)
@@ -45,6 +48,26 @@ def main():
                 elif job == "action":
                     shortcuts.run_once(request["text"], show_ring)
                     continue
+                elif job == "bolt-start":
+                    token = request["session"]
+
+                    def report(state, *, session=token, **value):
+                        send(event="bolt", value={"session": session, "state": state, **value})
+
+                    if pairing is not None and not pairing.finished.is_set():
+                        report("failed", message="Önceki Bolt oturumu kapanıyor. Biraz sonra tekrar dene.")
+                    else:
+                        pairing = bolt_pairing.Session(request["path"], report)
+                        pairing_id = token
+                        pairing.thread.start()
+                    continue
+                elif job in ("bolt-select", "bolt-cancel"):
+                    if pairing is not None and request["session"] == pairing_id:
+                        if job == "bolt-select":
+                            pairing.selection.put(request["candidate"])
+                        else:
+                            pairing.cancelled.set()
+                    continue
                 else:
                     raise ValueError(f"Bilinmeyen işlem: {job}")
                 send(id=request_id, result=result)
@@ -54,6 +77,9 @@ def main():
                 else:
                     send(id=request_id, error=str(error) or type(error).__name__)
     finally:
+        if pairing is not None:
+            pairing.cancelled.set()
+            pairing.thread.join()
         service.close()
         wire.close()
 

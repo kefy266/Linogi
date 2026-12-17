@@ -44,6 +44,16 @@ def hid_properties(node):
     return dict(row.split("=", 1) for row in rows if "=" in row)
 
 
+def is_bolt_receiver(node, bus, model):
+    if bus != "0003" or model != "C548":
+        return False
+    interface = (node / "device").resolve().parent / "bInterfaceNumber"
+    try:
+        return interface.read_text().strip() == "02"
+    except OSError:
+        return False
+
+
 class Hidraw:
     def __init__(self, path):
         self.fd = os.open(path, os.O_RDWR | os.O_NONBLOCK | os.O_CLOEXEC)
@@ -76,10 +86,13 @@ class Hidraw:
             if time.monotonic() >= deadline:
                 return None
 
-    def drain(self):
+    def drain(self, on_unmatched=None):
         for _ in range(32):
-            if self.read(0) is None:
+            packet = self.read(0)
+            if packet is None:
                 break
+            if on_unmatched is not None:
+                on_unmatched(packet)
 
     def send(self, slot, payload, long=False):
         report = frame(slot, payload, long)
@@ -87,9 +100,10 @@ class Hidraw:
         if not writable or os.write(self.fd, report) != len(report):
             raise OSError("HID++ report could not be sent.")
 
-    def exchange(self, slot, payload, *, timeout, long=False, reply=True, match_parameter=False, marker=None):
+    def exchange(self, slot, payload, *, timeout, long=False, reply=True, match_parameter=False, marker=None,
+                 on_unmatched=None):
         with self.lock:
-            self.drain()
+            self.drain(on_unmatched)
             self.send(slot, payload, long)
             if not reply:
                 return None
@@ -99,17 +113,15 @@ class Hidraw:
                 if response is None:
                     return None
                 _report_id, sender, data = response
-                if sender not in (slot, slot ^ 0xFF):
-                    continue
-                if data[0] in (0x8F, 0xFF) and data[1:3] == payload[:2]:
-                    return data[0], data[3]
-                if data[:2] != payload[:2]:
-                    continue
-                if match_parameter and data[2:3] != payload[2:3]:
-                    continue
-                if marker is not None and data[4] != marker:
-                    continue
-                return 0, data[2:]
+                if sender in (slot, slot ^ 0xFF):
+                    if data[0] in (0x8F, 0xFF) and data[1:3] == payload[:2]:
+                        return data[0], data[3]
+                    if (data[:2] == payload[:2]
+                            and (not match_parameter or data[2:3] == payload[2:3])
+                            and (marker is None or data[4] == marker)):
+                        return 0, data[2:]
+                if on_unmatched is not None:
+                    on_unmatched(response)
         return None
 
 

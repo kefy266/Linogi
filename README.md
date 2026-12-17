@@ -1,0 +1,38 @@
+# Linogi
+
+POP Mouse ve POP Icon Keys ile Windows 11’deki Logi Options+ cihaz ekranları incelenerek hazırlanan bağımsız bir Linux uygulaması. Linogi’nin kendi HID++ motoru bu iki modelde pil, DPI, Fn, Easy-Switch ve tuş atamalarını `/dev/hidraw` üzerinden yönetir. Diğer modeller için kuruluysa Solaar’ın model ve ayar tanımları uyumluluk katmanı olarak kullanılır.
+
+## CachyOS / Arch Linux
+
+```sh
+sudo pacman -S --needed libadwaita python-gobject python-cairo python-evdev v4l-utils
+sudo install -Dm644 udev/60-linogi.rules /etc/udev/rules.d/60-linogi.rules
+sudo udevadm control --reload-rules
+python app.py
+```
+
+USB alıcısını bir kez çıkarıp yeniden tak. Bluetooth kullanıyorsan cihazı yeniden bağla. Uygulamayı normal kullanıcı olarak aç. Windows VM’ye geçirilmiş bir USB alıcısının önce Linux’a dönmesi gerekir. Diğer modeller için isteğe bağlı uyumluluk: `sudo pacman -S --needed solaar`.
+
+Uygulama menüsüne eklemek için proje dizininden `desktop-file-install --dir="$HOME/.local/share/applications" --set-key=Exec --set-value="/usr/bin/python3 -B \"$PWD/app.py\"" io.github.Linogi.desktop` çalıştır. `assets/io.github.Linogi.svg` dosyasını `~/.local/share/icons/hicolor/scalable/apps/` dizinine kopyala.
+
+Ana sayfadaki cihazlar tek yatay sırada gösterilir. Dar veya kısa pencerede kartlar küçülür; sığmayan kartlara yan oklarla veya yatay kaydırmayla ulaşılır. **Model kataloğu** 285 ürün görseli içerir. Görseller gerektiğinde indirilip yerelde saklanır. Brio 100 gibi USB kameraların görüntü ayarları V4L2 ile yapılır. Bazı manuel ayarlar, karşılık gelen otomatik mod kapatıldıktan sonra görünür.
+
+Cihaz sayfasında pil ve cihazın HID++ üzerinden sunduğu ayarlar gösterilir. Bir ayarı değiştirmek için değerini seçip **Uygula**’ya bas. Uyuyan bir aygıtı uyandırdıktan sonra **Yenile**’yi kullan. DPI, kaydırma, tuş ve düğme eşlemeleri, Fn, aydınlatma ve Easy-Switch kanal durumu modelin bildirdiği özelliklere göre görünür. Kanal değiştirmek için cihazın üzerindeki düğmeyi kullan. KDE Plasma’da ayrıca masaüstüne ait kaydırma yönü, kaydırma hızı ve işaretçi ivmesi ayarlanabilir.
+
+## Kısayollar ve eylemler
+
+1. Cihazı açıp **Kısayollar ve eylemler** bölümündeki tuşu düzenle.
+2. Hazır bir eylem veya açılacak uygulama seç. Özel kombinasyon için `Ctrl+Shift+S`, sıralı eylem için `Ctrl+A; wait:250; Ctrl+C` gibi bir değer yaz. Sıralı eylemlerde `mouse:middle` gibi fare eylemleri ve `app:org.kde.dolphin.desktop` gibi uygulama başlatma adımları da kullanılabilir.
+3. KDE Plasma’da **Profil** listesinden belirli bir uygulamayı seçerek genel atamayı yalnız o uygulamada geçersiz kılabilirsin.
+
+Profil ve atamalar kullanıcı hesabına kaydedilir. Atama varsa pencereyi kapatmak aracı arka planda bırakır; menüdeki **Tamamen çık** kısayolları durdurur. Solaar’ın kendi kural arayüzü aynı tuşları yönetiyorsa yalnızca bir uygulamadan atama yap.
+
+## Halka, galeri ve paylaşım
+
+- **Eylem halkası** sekiz düzenlenebilir konum sunar. Bir cihaz tuşuna **Eylem halkasını aç** atayabilir, halkadaki eylemleri yerel galeriden seçebilirsin.
+- **Eylem galerisi** hazır kısayollar ve makrolar içerir. Logitech Marketplace’e bağlanmaz.
+- **Bilgisayarlar arası paylaşım** fare, klavye ve pano için Deskflow’u açar. Deskflow’u karşı bilgisayarda da kurup eşleştir. Erişilebilir ve eşleştirilmiş KDE Connect cihazlarına dosya veya pano gönderebilirsin. Bu, Logitech Flow ağına bağlanmaz.
+
+HID++ uygulaması için [Solaar](https://github.com/pwr-Solaar/Solaar) protokol referansı olarak kullanıldı. Üretici görselleri [OpenLogi varlık kataloğundan](https://assets.openlogi.org/index.json) eşleştirilir ve ayrı olarak indirilir; uygulama kaynak kodunun GPL lisansı ürün fotoğraflarını kapsamaz.
+
+`qemu_control.py`, Windows referans VM’sini açmak ve ekranını denetlemek için kullanılan ayrı araçtır.

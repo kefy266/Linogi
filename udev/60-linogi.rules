@@ -1,0 +1,5 @@
+# Allow the active desktop user to manage supported Logitech POP devices.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="046d", ATTRS{idProduct}=="c548", TAG+="uaccess"
+SUBSYSTEM=="hidraw", KERNELS=="0005:046D:B030.*", TAG+="uaccess"
+SUBSYSTEM=="hidraw", KERNELS=="0005:046D:B38F.*", TAG+="uaccess"
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"

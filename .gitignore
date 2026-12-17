@@ -1,0 +1,5 @@
+__pycache__/
+*.py[cod]
+.venv/
+assets/pop-icon-keys.png
+assets/pop-mouse.png

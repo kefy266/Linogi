@@ -7,28 +7,16 @@ from gi.repository import Gio, GLib
 
 
 BUS_NAME = "io.github.Linogi"
-PATH = "/io/github/Linogi/Focus"
-INTERFACE = f"{BUS_NAME}.Focus"
-SCRIPT_NAME = "linogi-focus"
-SCRIPT = f"""
-function report(window) {{
-    const app = window ? String(window.desktopFileName || window.resourceClass || "") : "";
-    callDBus("{BUS_NAME}", "{PATH}", "{INTERFACE}", "Changed", app);
-}}
-workspace.windowActivated.connect(report);
-report(workspace.activeWindow);
-"""
-INTERFACE_XML = f"""
-<node><interface name="{INTERFACE}">
-  <method name="Changed"><arg name="desktopFile" type="s" direction="in"/></method>
-</interface></node>
-"""
 
 
 class KWinFocus:
-    def __init__(self, connection, changed):
+    def __init__(self, connection, changed, bus_name=BUS_NAME):
         self.connection = connection
         self.changed = changed
+        self.bus_name = bus_name
+        self.path = "/" + bus_name.replace(".", "/") + "/Focus"
+        self.interface = f"{bus_name}.Focus"
+        self.script_name = "linogi-focus" if bus_name == BUS_NAME else "linogi-qt-focus"
         self.directory = None
         self.registration = 0
         self.script_loaded = False
@@ -43,19 +31,31 @@ class KWinFocus:
                 "GetNameOwner", GLib.Variant("(s)", ("org.kde.KWin",)), None,
                 Gio.DBusCallFlags.NONE, 1500, None,
             ).unpack()
+            interface_xml = f"""
+            <node><interface name="{self.interface}">
+              <method name="Changed"><arg name="desktopFile" type="s" direction="in"/></method>
+            </interface></node>
+            """
             self.registration = self.connection.register_object(
-                PATH, Gio.DBusNodeInfo.new_for_xml(INTERFACE_XML).interfaces[0],
+                self.path, Gio.DBusNodeInfo.new_for_xml(interface_xml).interfaces[0],
                 self.receive, None, None,
             )
             self.directory = tempfile.TemporaryDirectory(prefix="logi-kontrol-", dir=GLib.get_user_runtime_dir())
             path = Path(self.directory.name) / "focus.js"
-            path.write_text(SCRIPT, encoding="utf-8")
-            script_name = GLib.Variant("(s)", (SCRIPT_NAME,))
+            path.write_text(f"""
+            function report(window) {{
+                const app = window ? String(window.desktopFileName || window.resourceClass || "") : "";
+                callDBus("{self.bus_name}", "{self.path}", "{self.interface}", "Changed", app);
+            }}
+            workspace.windowActivated.connect(report);
+            report(workspace.activeWindow);
+            """, encoding="utf-8")
+            script_name = GLib.Variant("(s)", (self.script_name,))
             loaded, = self.call("/Scripting", "Scripting", "isScriptLoaded", script_name).unpack()
             if loaded:
                 self.call("/Scripting", "Scripting", "unloadScript", script_name)
             script_id, = self.call("/Scripting", "Scripting", "loadScript",
-                                   GLib.Variant("(ss)", (str(path), SCRIPT_NAME))).unpack()
+                                   GLib.Variant("(ss)", (str(path), self.script_name))).unpack()
             if script_id < 0:
                 self.close()
                 return False
@@ -82,7 +82,7 @@ class KWinFocus:
     def close(self):
         if self.script_loaded:
             try:
-                self.call("/Scripting", "Scripting", "unloadScript", GLib.Variant("(s)", (SCRIPT_NAME,)))
+                self.call("/Scripting", "Scripting", "unloadScript", GLib.Variant("(s)", (self.script_name,)))
             except GLib.Error:
                 pass
             self.script_loaded = False

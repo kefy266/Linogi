@@ -15,6 +15,7 @@ import backend
 class DeviceClient:
     def __init__(self, events):
         self.events = events
+        self.failure = None
         self.responses = Queue()
         self.lock = Lock()
         self.send_lock = Lock()
@@ -32,19 +33,25 @@ class DeviceClient:
             for line in self.process.stdout:
                 reply = json.loads(line)
                 if "event" in reply:
-                    self.events(reply["event"], reply["value"])
+                    if reply["event"] == "worker-error":
+                        self.failure = reply["value"]
+                    else:
+                        self.events(reply["event"], reply["value"])
                 else:
                     self.responses.put(reply)
         finally:
-            self.responses.put({"error": "Cihaz sürücüsü kapandı."})
+            self.failure = self.failure or "Cihaz sürücüsü kapandı."
+            self.responses.put({"error": self.failure})
 
     def send(self, job, **arguments):
+        if self.failure:
+            raise RuntimeError(self.failure)
         try:
             with self.send_lock:
                 self.process.stdin.write(json.dumps({"job": job, **arguments}, ensure_ascii=False) + "\n")
                 self.process.stdin.flush()
         except (OSError, ValueError) as error:
-            raise RuntimeError("Cihaz sürücüsüne bağlanılamadı.") from error
+            raise RuntimeError(self.failure or "Cihaz sürücüsüne bağlanılamadı.") from error
 
     def call(self, job, **arguments):
         with self.lock:

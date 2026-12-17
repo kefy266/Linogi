@@ -16,6 +16,26 @@ ORIGIN = "https://assets.openlogi.org/"
 CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "linogi" / "product-art"
 USB_ID = re.compile(r"[0-9a-f]{4,5}\Z")
 GENERIC_WORDS = {"logitech", "logi", "wireless", "cordless", "touch", "bluetooth", "keyboard", "mouse"}
+POP_FILENAMES = {"keyboard": "pop-icon-keys.png", "mouse": "pop-mouse.png"}
+POP_SIZES = {"keyboard": (718, 304), "mouse": (135, 234)}
+POP_TOP_KEYS = (110, 212, 259, 264, 266, 321, 231, 232, 233, 199, 200)
+POP_SIDE_KEYS = (419, 420, 421, 422)
+POP_POSITIONS = {
+    "keyboard": {
+        **{code: (212 + index * 42, 54) for index, code in enumerate(POP_TOP_KEYS)},
+        **{code: (674, 92 + index * 42) for index, code in enumerate(POP_SIDE_KEYS)},
+    },
+    "mouse": {82: (67, 58), 264: (67, 98)},
+}
+
+
+def pop_kind(device):
+    name = device.name.casefold()
+    if device.kind == "mouse" and "pop mouse" in name:
+        return "mouse"
+    if device.kind == "keyboard" and "pop icon keys" in name:
+        return "keyboard"
+    return None
 
 
 @dataclass(frozen=True)

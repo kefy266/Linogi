@@ -48,14 +48,6 @@ PRESETS = {
     "Devre dışı bırak": "disabled",
 }
 ACTION_LABELS = {value: name for name, value in PRESETS.items()}
-GALLERY = {
-    **PRESETS,
-    "Tümünü seç ve kopyala": "Ctrl+A; Ctrl+C",
-    "Kopyala, pencere değiştir ve yapıştır": "Ctrl+C; Alt+Tab; wait:200; Ctrl+V",
-    "Yeni tarayıcı sekmesi": "Ctrl+T",
-    "Önceki sekme": "Ctrl+Shift+Tab",
-    "Sonraki sekme": "Ctrl+Tab",
-}
 
 
 @dataclass(frozen=True)
@@ -71,22 +63,6 @@ def desktop_app(app_id):
         except TypeError:
             return None
     return None
-
-
-def installed_apps():
-    apps = {app.get_id(): app for app in Gio.AppInfo.get_all()
-            if app.should_show() and (app.get_id() or "").endswith(".desktop")}
-    return sorted(apps.values(), key=lambda app: app.get_display_name().casefold())
-
-
-def display_action(text):
-    if not text:
-        return "Cihaz varsayılanı"
-    if text.startswith("app:"):
-        app = desktop_app(text[4:])
-        if app is not None:
-            return app.get_display_name()
-    return ACTION_LABELS.get(text, text)
 
 
 def parse_action(text):

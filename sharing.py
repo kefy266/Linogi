@@ -4,7 +4,7 @@ import re
 import shutil
 from pathlib import Path
 
-from gi.repository import Gio, GLib
+from gi.repository import Adw, Gio, GLib, Gtk
 
 import shortcuts
 
@@ -37,8 +37,6 @@ def connected_devices(output):
 
 
 def show(app):
-    from gi.repository import Adw, Gtk
-
     dialog = Adw.Dialog(title="Bilgisayarlar arası paylaşım", content_width=560)
     toolbar = Adw.ToolbarView()
     toolbar.add_top_bar(Adw.HeaderBar())

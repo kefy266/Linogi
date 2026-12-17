@@ -81,7 +81,8 @@ def label(text, *classes):
 
 
 def artwork(device, height, keys=None, activate=None):
-    pop = product_art.pop_kind(device)
+    pop = (device.kind == "mouse" and "pop mouse" in device.name.casefold()
+           or device.kind == "keyboard" and "pop icon keys" in device.name.casefold())
     if pop and (ASSETS / FILENAMES[device.kind]).is_file():
         return Artwork(device.kind, height, keys, activate)
     photo = CatalogArtwork(product_art.find(device.name, device.model_ids), device_icon(device), height)
@@ -271,10 +272,7 @@ class Application(Adw.Application):
 
     def focus_changed(self, app_id):
         self.active_app = app_id
-        try:
-            self.service.replace(shortcuts.for_application(self.bindings, app_id))
-        except RuntimeError as error:
-            self.notify_error(str(error))
+        self.service.replace(shortcuts.for_application(self.bindings, app_id))
 
     def page(self, widget):
         self.shortcut_group = None
@@ -797,7 +795,9 @@ class Application(Adw.Application):
 
     @staticmethod
     def installed_apps():
-        return shortcuts.installed_apps()
+        apps = {app.get_id(): app for app in Gio.AppInfo.get_all()
+                if app.should_show() and (app.get_id() or "").endswith(".desktop")}
+        return sorted(apps.values(), key=lambda app: app.get_display_name().casefold())
 
     def render_shortcuts(self, keys):
         group = self.shortcut_group
@@ -845,7 +845,13 @@ class Application(Adw.Application):
 
     @staticmethod
     def display_action(text):
-        return shortcuts.display_action(text)
+        if not text:
+            return "Cihaz varsayılanı"
+        if text.startswith("app:"):
+            app = shortcuts.desktop_app(text[4:])
+            if app is not None:
+                return app.get_display_name()
+        return shortcuts.ACTION_LABELS.get(text, text)
 
     def edit_shortcut(self, device, code, name, row, app_id=""):
         rail = self.editor_rail if not self.compact and self.section == "buttons" else None

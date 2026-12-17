@@ -5,6 +5,16 @@ from gi.repository import Adw, GLib, Gtk
 import shortcuts
 
 
+GALLERY = {
+    **shortcuts.PRESETS,
+    "Tümünü seç ve kopyala": "Ctrl+A; Ctrl+C",
+    "Kopyala, pencere değiştir ve yapıştır": "Ctrl+C; Alt+Tab; wait:200; Ctrl+V",
+    "Yeni tarayıcı sekmesi": "Ctrl+T",
+    "Önceki sekme": "Ctrl+Shift+Tab",
+    "Sonraki sekme": "Ctrl+Tab",
+}
+
+
 class ActionHub:
     def __init__(self, application):
         self.app = application
@@ -70,7 +80,7 @@ class ActionHub:
                                      description="Eylemleri bir tuşa veya eylem halkasına atayabilirsin.",
                                      margin_start=18, margin_end=18, margin_bottom=18)
         rows = []
-        for name, action in shortcuts.GALLERY.items():
+        for name, action in GALLERY.items():
             if action in ("ring", "disabled"):
                 continue
             row = Adw.ActionRow(title=GLib.markup_escape_text(name), subtitle=GLib.markup_escape_text(action))

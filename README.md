@@ -15,15 +15,6 @@ USB alıcısını bir kez çıkarıp yeniden tak. Bluetooth kullanıyorsan cihaz
 
 Uygulama menüsüne eklemek için proje dizininden `desktop-file-install --dir="$HOME/.local/share/applications" --set-key=Exec --set-value="/usr/bin/python3 -B \"$PWD/app.py\"" io.github.Linogi.desktop` çalıştır. `assets/io.github.Linogi.svg` dosyasını `~/.local/share/icons/hicolor/scalable/apps/` dizinine kopyala.
 
-### Qt 6 arayüzü
-
-```sh
-sudo pacman -S --needed pyside6
-python qt_app.py
-```
-
-Qt ve GTK arayüzleri aynı cihaz motorunu, kamera denetimini, kayıtlı kısayolları, KDE uygulama profillerini ve eylem halkası ayarlarını kullanır. Aynı anda yalnızca bir sürüm cihaz motorunu kullanabilir. Qt sürümü, GTK açıksa kapatıp geçmek için onay ister. Qt menü girdisi için aynı kurulum komutunda `app.py` yerine `qt_app.py`, masaüstü dosyası olarak `io.github.Linogi.Qt.desktop` kullan.
-
 Ana sayfadaki cihazlar tek yatay sırada gösterilir. Dar veya kısa pencerede kartlar küçülür; sığmayan kartlara yan oklarla veya yatay kaydırmayla ulaşılır. **Model kataloğu** 285 ürün görseli içerir. Görseller gerektiğinde indirilip yerelde saklanır. Brio 100 gibi USB kameraların görüntü ayarları V4L2 ile yapılır. Bazı manuel ayarlar, karşılık gelen otomatik mod kapatıldıktan sonra görünür.
 
 Cihaz sayfasında pil ve cihazın HID++ üzerinden sunduğu ayarlar gösterilir. Bir ayarı değiştirmek için değerini seçip **Uygula**’ya bas. Uyuyan bir aygıtı uyandırdıktan sonra **Yenile**’yi kullan. DPI, kaydırma, tuş ve düğme eşlemeleri, Fn, aydınlatma ve Easy-Switch kanal durumu modelin bildirdiği özelliklere göre görünür. Kanal değiştirmek için cihazın üzerindeki düğmeyi kullan. KDE Plasma’da ayrıca masaüstüne ait kaydırma yönü, kaydırma hızı ve işaretçi ivmesi ayarlanabilir.

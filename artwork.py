@@ -3,6 +3,7 @@
 import math
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
+from pathlib import Path
 
 import cairo
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
@@ -10,10 +11,18 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
 import product_art
 
 
-ASSETS = product_art.ASSETS
-POSITIONS = product_art.POP_POSITIONS
-FILENAMES = product_art.POP_FILENAMES
-REFERENCE_SIZES = product_art.POP_SIZES
+ASSETS = Path(__file__).with_name("assets")
+KEYBOARD_TOP = (110, 212, 259, 264, 266, 321, 231, 232, 233, 199, 200)
+KEYBOARD_SIDE = (419, 420, 421, 422)
+POSITIONS = {
+    "keyboard": {
+        **{code: (212 + index * 42, 54) for index, code in enumerate(KEYBOARD_TOP)},
+        **{code: (674, 92 + index * 42) for index, code in enumerate(KEYBOARD_SIDE)},
+    },
+    "mouse": {82: (67, 58), 264: (67, 98)},
+}
+FILENAMES = {"keyboard": "pop-icon-keys.png", "mouse": "pop-mouse.png"}
+REFERENCE_SIZES = {"keyboard": (718, 304), "mouse": (135, 234)}
 DOWNLOADS = ThreadPoolExecutor(max_workers=3, thread_name_prefix="linogi-art")
 PENDING = {}
 

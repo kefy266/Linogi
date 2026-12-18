@@ -57,7 +57,21 @@ window { font-family: "Inter", "Noto Sans", sans-serif; }
 .action-pane .action-choice { padding: 7px 10px; border-radius: 5px; }
 .host-card { background: #fff; border: 1px solid #e7e5ed; border-radius: 12px; padding: 18px; }
 .host-card.selected { border-color: #7546f3; }
-.action-ring button { border-radius: 28px; min-width: 92px; min-height: 64px; }
+window.action-ring { background: #f6f3ff; }
+.ring-stage { background: radial-gradient(circle at center, #e8dcff 0%, #f6f3ff 65%); }
+.action-ring .ring-action, .action-ring .ring-close {
+  background: white;
+  color: #252036;
+  border: 1px solid #e4daf7;
+  border-radius: 30px;
+  padding: 4px;
+}
+.action-ring .ring-action:hover, .action-ring .ring-close:hover {
+  background: #7546f3;
+  color: white;
+}
+.action-ring .ring-action:disabled { color: #777080; }
+.action-ring .ring-caption { font-size: 11px; font-weight: 700; color: #514669; }
 """
 
 
@@ -191,10 +205,13 @@ class Application(Adw.Application):
         self.refresh = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text="Yenile")
         self.refresh.connect("clicked", self.reload)
         header.pack_end(self.refresh)
+        ring_button = self.toolbar_button("Action Ring", "view-grid-symbolic", self.actions.show_ring)
+        ring_button.set_tooltip_text("Action Ring — Eylem halkası")
+        header.pack_end(ring_button)
         menu = Gio.Menu()
         for title, name, handler in (
-            ("Eylem halkasını aç", "ring", self.actions.show_ring),
-            ("Eylem halkasını düzenle", "edit-ring", self.actions.ring_settings),
+            ("Action Ring’i aç", "ring", self.actions.show_ring),
+            ("Action Ring’i düzenle", "edit-ring", self.actions.ring_settings),
             ("Eylem galerisi", "gallery", self.actions.gallery),
             ("Model kataloğu", "models", self.model_catalog),
             ("Bilgisayarlar arası paylaşım", "sharing", lambda: sharing.show(self)),

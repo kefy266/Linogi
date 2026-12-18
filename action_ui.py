@@ -1,6 +1,8 @@
 """An editable eight-slot action ring and a local preset gallery."""
 
-from gi.repository import Adw, GLib, Gtk
+from math import cos, pi, sin
+
+from gi.repository import Adw, Gdk, GLib, Gtk, Pango
 
 import shortcuts
 
@@ -30,26 +32,59 @@ class ActionHub:
         if self.ring is not None:
             self.ring.present()
             return GLib.SOURCE_REMOVE
-        window = Adw.ApplicationWindow(application=self.app, title="Eylem halkası",
+        window = Adw.ApplicationWindow(application=self.app, title="Action Ring",
                                        decorated=False, resizable=False)
         self.ring = window
         window.connect("close-request", self.close_ring)
-        grid = Gtk.Grid(row_spacing=8, column_spacing=8, row_homogeneous=True, column_homogeneous=True,
-                        margin_start=14, margin_end=14, margin_top=14, margin_bottom=14)
-        grid.add_css_class("action-ring")
-        points = ((1, 0), (2, 0), (2, 1), (2, 2), (1, 2), (0, 2), (0, 1), (0, 0))
-        for index, (x, y) in enumerate(points):
-            action = self.slots[index]
-            label = Gtk.Label(label=self.app.display_action(action) if action else "Boş",
-                              wrap=True, justify=Gtk.Justification.CENTER, max_width_chars=14)
-            button = Gtk.Button(child=label, sensitive=bool(action))
+        window.add_css_class("action-ring")
+        controller = Gtk.ShortcutController()
+        controller.set_scope(Gtk.ShortcutScope.MANAGED)
+        controller.add_shortcut(Gtk.Shortcut.new(
+            Gtk.KeyvalTrigger.new(Gdk.KEY_Escape, 0), Gtk.CallbackAction.new(lambda *_args: window.close() or True)
+        ))
+        window.add_controller(controller)
+
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        stage = Gtk.Fixed()
+        stage.add_css_class("ring-stage")
+        stage.set_size_request(420, 328)
+        center_x, center_y = 210, 164
+        radius_x, radius_y = 151, 132
+        button_width, button_height = 100, 56
+        for index, action in enumerate(self.slots):
+            angle = index * pi / 4 - pi / 2
+            name = self.app.display_action(action) if action else "Boş"
+            label = Gtk.Label(label=name, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR,
+                              justify=Gtk.Justification.CENTER, max_width_chars=10,
+                              lines=2, ellipsize=Pango.EllipsizeMode.END)
+            button = Gtk.Button(child=label, sensitive=bool(action), tooltip_text=name)
+            button.set_size_request(button_width, button_height)
+            button.add_css_class("ring-action")
             button.connect("clicked", lambda _button, value=action: self.run(value))
-            grid.attach(button, x, y, 1, 1)
-        close = Gtk.Button(icon_name="window-close-symbolic", tooltip_text="Halkayı kapat")
+            stage.put(button, center_x + radius_x * cos(angle) - button_width / 2,
+                      center_y + radius_y * sin(angle) - button_height / 2)
+        close = Gtk.Button(icon_name="window-close-symbolic", tooltip_text="Halkayı kapat (Esc)")
+        close.add_css_class("ring-close")
+        close.set_size_request(44, 44)
         close.connect("clicked", lambda _button: window.close())
-        grid.attach(close, 1, 1, 1, 1)
-        window.set_content(grid)
+        caption = Gtk.Label(label="Action Ring", width_request=102)
+        caption.add_css_class("ring-caption")
+        stage.put(close, center_x - 22, center_y - 31)
+        stage.put(caption, center_x - 51, center_y + 17)
+        edit = Gtk.Button(label="Halkayı düzenle", halign=Gtk.Align.CENTER, margin_top=3, margin_bottom=11)
+        edit.add_css_class("flat")
+
+        def edit_ring(_button):
+            window.close()
+            self.app.window.present()
+            self.ring_settings()
+
+        edit.connect("clicked", edit_ring)
+        body.append(stage)
+        body.append(edit)
+        window.set_content(body)
         window.present()
+        close.grab_focus()
         return GLib.SOURCE_REMOVE
 
     def close_ring(self, _window):
@@ -113,7 +148,8 @@ class ActionHub:
         toolbar = Adw.ToolbarView()
         toolbar.add_top_bar(Adw.HeaderBar())
         group = Adw.PreferencesGroup(
-            title="Halka konumları", description="Bir konum seç ve kısayolu yaz veya galeriden bir eylem seç.",
+            title="Halka konumları",
+            description="Konumlar üstten başlayarak saat yönünde sıralanır. Bir eylem seç veya kısayol yaz.",
             margin_start=18, margin_end=18, margin_top=12, margin_bottom=18,
         )
         choices = Gtk.StringList.new(self.slot_labels())

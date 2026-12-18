@@ -31,7 +31,7 @@ Profil ve atamalar kullanıcı hesabına kaydedilir. Atama varsa pencereyi kapat
 
 ## Halka, galeri ve paylaşım
 
-- **Eylem halkası** sekiz düzenlenebilir konum sunar. Bir cihaz tuşuna **Eylem halkasını aç** atayabilir, halkadaki eylemleri yerel galeriden seçebilirsin.
+- Üst çubuktaki **Action Ring** düğmesi sekiz düzenlenebilir eylemi açar. **Halkayı düzenle** ile eylemleri değiştir; istersen bir cihaz tuşuna **Eylem halkasını aç** atayarak başka bir uygulamadayken de halkayı aç.
 - **Eylem galerisi** hazır kısayollar ve makrolar içerir. Logitech Marketplace’e bağlanmaz.
 - **Bilgisayarlar arası paylaşım** fare, klavye ve pano için Deskflow’u açar. Deskflow’u karşı bilgisayarda da kurup eşleştir. Erişilebilir ve eşleştirilmiş KDE Connect cihazlarına dosya veya pano gönderebilirsin. Bu, Logitech Flow ağına bağlanmaz.
 

@@ -212,6 +212,7 @@ class Application(Adw.Application):
         for title, name, handler in (
             ("Action Ring’i aç", "ring", self.actions.show_ring),
             ("Action Ring’i düzenle", "edit-ring", self.actions.ring_settings),
+            ("Action Ring’i tuşa ata", "assign-ring", self.assign_ring_dialog),
             ("Eylem galerisi", "gallery", self.actions.gallery),
             ("Model kataloğu", "models", self.model_catalog),
             ("Bilgisayarlar arası paylaşım", "sharing", lambda: sharing.show(self)),
@@ -1008,6 +1009,140 @@ class Application(Adw.Application):
                 return app.get_display_name()
         return shortcuts.ACTION_LABELS.get(text, text)
 
+    def save_shortcut(self, device, code, app_id, value):
+        if self.binding_error:
+            raise ValueError(self.binding_error)
+        if value:
+            shortcuts.parse_action(value)
+        updated = deepcopy(self.bindings)
+        device_bindings = updated.setdefault(device.identity, {})
+        profiles = device_bindings.setdefault(str(code), {})
+        if value:
+            profiles[app_id] = value
+        else:
+            profiles.pop(app_id, None)
+            if not profiles:
+                device_bindings.pop(str(code))
+            if not device_bindings:
+                updated.pop(device.identity)
+        shortcuts.save(updated)
+        self.bindings = updated
+        try:
+            self.focus_changed(self.active_app)
+        except RuntimeError as error:
+            self.notify_error(str(error))
+
+    def assign_ring_dialog(self):
+        devices = [device for device in self.devices or ()
+                   if device.identity and device.online and device.kind in ("mouse", "keyboard", "trackball", "numpad")]
+        dialog = Adw.Dialog(title="Action Ring’i tuşa ata", content_width=490)
+        toolbar = Adw.ToolbarView()
+        toolbar.add_top_bar(Adw.HeaderBar())
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12,
+                          margin_start=18, margin_end=18, margin_top=12, margin_bottom=18)
+        group = Adw.PreferencesGroup(description="Desteklenen bir fare veya klavye tuşu seç. Bu atama genel profile kaydedilir.")
+        picker = Adw.ComboRow(title="Cihaz", model=Gtk.StringList.new(
+            ["Cihaz seç…", *(f"{device.name} · {device.transport}" for device in devices)]))
+        keys = Adw.ComboRow(title="Tuş", sensitive=False)
+        for chooser in (picker, keys):
+            fit_picker(chooser, 23)
+            group.add(chooser)
+        status = label("", "dim-label")
+        status.set_xalign(0)
+        assign = Gtk.Button(label="Ata", halign=Gtk.Align.END, sensitive=False)
+        assign.add_css_class("suggested-action")
+        for widget in (group, status, assign):
+            content.append(widget)
+        toolbar.set_content(content)
+        dialog.set_child(toolbar)
+        choices = ()
+        selected_device = None
+        request = 0
+
+        def update_target(*_args):
+            index = keys.get_selected()
+            if index == 0 or index > len(choices):
+                assign.set_sensitive(False)
+                return
+            code, _name = choices[index - 1]
+            profiles = self.bindings.get(selected_device.identity, {}).get(str(code), {})
+            value = profiles.get("", "")
+            assign.set_sensitive(value != "ring")
+            assign.set_label("Mevcut atamayı değiştir" if value and value != "ring" else "Ata")
+            message = f"Mevcut atama: {self.display_action(value)}."
+            if any(profiles):
+                message += " Uygulamaya özel atamalar korunur."
+            status.set_text(message)
+
+        def load_keys(*_args):
+            nonlocal choices, selected_device, request
+            request += 1
+            revision = request
+            choices = ()
+            keys.set_model(Gtk.StringList.new(["Tuş seç…"]))
+            keys.set_sensitive(False)
+            assign.set_sensitive(False)
+            index = picker.get_selected()
+            selected_device = devices[index - 1] if 0 < index <= len(devices) else None
+            if selected_device is None:
+                status.set_text("Önce bir cihaz seç." if devices else
+                                "Bağlı fare veya klavye bulunamadı. Cihazı uyandırıp ana ekranda yenile.")
+                return
+            device = selected_device
+            status.set_text("Atanabilir tuşlar okunuyor…")
+
+            def show(result, error):
+                nonlocal choices
+                if revision != request:
+                    return GLib.SOURCE_REMOVE
+                if error:
+                    status.set_text(error)
+                    return GLib.SOURCE_REMOVE
+                choices = result.shortcut_keys
+                keys.set_model(Gtk.StringList.new(["Tuş seç…", *(name for _code, name in choices)]))
+                keys.set_sensitive(bool(choices))
+                status.set_text("Action Ring’i açacak tuşu seç." if choices else
+                                "Bu cihaz Linogi üzerinden tuş ataması sunmuyor.")
+                return GLib.SOURCE_REMOVE
+
+            def read():
+                try:
+                    detail = self.service.details(device)
+                except RuntimeError as error:
+                    GLib.idle_add(show, None, str(error))
+                else:
+                    GLib.idle_add(show, detail, None)
+
+            Thread(target=read, daemon=True).start()
+
+        def apply(_button):
+            index = keys.get_selected()
+            if not 0 < index <= len(choices):
+                return
+            code, name = choices[index - 1]
+            try:
+                self.save_shortcut(selected_device, code, "", "ring")
+            except (OSError, ValueError) as error:
+                status.set_text(str(error))
+                return
+            if self.device and self.device_key(self.device) == self.device_key(selected_device):
+                cached = self.details_cache.get(self.device_key(self.device))
+                if cached is not None:
+                    self.render_details(cached)
+            dialog.close()
+            self.notify_error(f"Action Ring, {selected_device.name} · {name} tuşuna atandı.")
+
+        def closed(_dialog):
+            nonlocal request
+            request += 1
+
+        picker.connect("notify::selected", load_keys)
+        keys.connect("notify::selected", update_target)
+        assign.connect("clicked", apply)
+        dialog.connect("closed", closed)
+        load_keys()
+        dialog.present(self.window)
+
     def edit_shortcut(self, device, code, name, row, app_id=""):
         rail = self.editor_rail if not self.compact and self.section == "buttons" else None
         dialog = None if rail is not None else Adw.Dialog(title=name, content_width=500)
@@ -1092,28 +1227,11 @@ class Application(Adw.Application):
         def save(text):
             value = text.strip()
             try:
-                if self.binding_error:
-                    raise ValueError(self.binding_error)
-                if value:
-                    shortcuts.parse_action(value)
-                updated = deepcopy(self.bindings)
-                device_bindings = updated.setdefault(device.identity, {})
-                profiles = device_bindings.setdefault(str(code), {})
-                if value:
-                    profiles[app_id] = value
-                else:
-                    profiles.pop(app_id, None)
-                    if not profiles:
-                        device_bindings.pop(str(code))
-                    if not device_bindings:
-                        updated.pop(device.identity)
-                shortcuts.save(updated)
+                self.save_shortcut(device, code, app_id, value)
             except (OSError, ValueError) as problem:
                 error.set_label(str(problem))
                 error.set_visible(True)
                 return
-            self.bindings = updated
-            self.focus_changed(self.active_app)
             row.set_subtitle(GLib.markup_escape_text(self.describe_shortcut(device, code, app_id)))
             if rail is None:
                 close()

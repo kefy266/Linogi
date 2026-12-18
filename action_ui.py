@@ -71,17 +71,21 @@ class ActionHub:
         caption.add_css_class("ring-caption")
         stage.put(close, center_x - 22, center_y - 31)
         stage.put(caption, center_x - 51, center_y + 17)
-        edit = Gtk.Button(label="Halkayı düzenle", halign=Gtk.Align.CENTER, margin_top=3, margin_bottom=11)
-        edit.add_css_class("flat")
+        buttons = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER, margin_top=3, margin_bottom=11)
+        for text, callback in (("Halkayı düzenle", self.ring_settings),
+                               ("Cihaz tuşuna ata", self.app.assign_ring_dialog)):
+            button = Gtk.Button(label=text)
+            button.add_css_class("flat")
 
-        def edit_ring(_button):
-            window.close()
-            self.app.window.present()
-            self.ring_settings()
+            def open_settings(_button, show=callback):
+                window.close()
+                self.app.window.present()
+                show()
 
-        edit.connect("clicked", edit_ring)
+            button.connect("clicked", open_settings)
+            buttons.append(button)
         body.append(stage)
-        body.append(edit)
+        body.append(buttons)
         window.set_content(body)
         window.present()
         close.grab_focus()

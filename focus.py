@@ -1,5 +1,6 @@
 """Obtain the active desktop application on Plasma through its scripting API."""
 
+import os
 import tempfile
 from pathlib import Path
 
@@ -10,11 +11,24 @@ BUS_NAME = "io.github.Linogi"
 PATH = "/io/github/Linogi/Focus"
 INTERFACE = f"{BUS_NAME}.Focus"
 SCRIPT_NAME = "linogi-focus"
+RING_TITLE = "Action Ring"
 SCRIPT = f"""
+function isRing(window) {{
+    return window && window.pid === {os.getpid()} && window.caption === "{RING_TITLE}";
+}}
+function raiseRing(window) {{
+    if (isRing(window)) {{
+        window.keepAbove = true;
+        workspace.activeWindow = window;
+    }}
+}}
 function report(window) {{
+    if (isRing(window))
+        return;
     const app = window ? String(window.desktopFileName || window.resourceClass || "") : "";
     callDBus("{BUS_NAME}", "{PATH}", "{INTERFACE}", "Changed", app);
 }}
+workspace.windowAdded.connect(raiseRing);
 workspace.windowActivated.connect(report);
 report(workspace.activeWindow);
 """

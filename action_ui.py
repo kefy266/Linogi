@@ -2,9 +2,10 @@
 
 from math import cos, pi, sin
 
-from gi.repository import Adw, Gdk, GLib, Gtk, Pango
+from gi.repository import Adw, Gdk, GLib, Gtk
 
 import shortcuts
+from focus import RING_TITLE
 
 
 GALLERY = {
@@ -15,6 +16,27 @@ GALLERY = {
     "Önceki sekme": "Ctrl+Shift+Tab",
     "Sonraki sekme": "Ctrl+Tab",
 }
+RING_ICONS = {
+    "Ctrl+C": "edit-copy", "Ctrl+X": "edit-cut", "Ctrl+V": "edit-paste",
+    "Ctrl+Z": "edit-undo", "Ctrl+Shift+Z": "edit-redo", "Ctrl+A": "edit-select-all",
+    "Ctrl+F": "system-search", "Alt+Tab": "view-restore", "Alt+F4": "window-close",
+    "PrintScreen": "camera-photo", "Meta+L": "system-lock-screen",
+    "PlayPause": "media-playback-start", "PrevTrack": "media-skip-backward", "NextTrack": "media-skip-forward",
+    "Mute": "audio-volume-muted", "VolumeDown": "audio-volume-low", "VolumeUp": "audio-volume-high",
+    "BrightnessUp": "display-brightness", "BrightnessDown": "display-brightness",
+    "mouse:middle": "input-mouse", "mouse:right": "input-mouse", "mouse:back": "go-previous",
+    "mouse:forward": "go-next", "scroll:up": "go-up", "scroll:down": "go-down",
+    "disabled": "action-unavailable", "": "list-add",
+}
+
+
+def ring_icon(action):
+    if action.startswith("app:"):
+        desktop = shortcuts.desktop_app(action[4:])
+        if desktop is not None and desktop.get_icon() is not None:
+            return Gtk.Image(gicon=desktop.get_icon(), pixel_size=28)
+    name = RING_ICONS.get(action, "input-keyboard")
+    return Gtk.Image(icon_name=f"{name}-symbolic", pixel_size=28)
 
 
 class ActionHub:
@@ -32,7 +54,7 @@ class ActionHub:
         if self.ring is not None:
             self.ring.present()
             return GLib.SOURCE_REMOVE
-        window = Adw.ApplicationWindow(application=self.app, title="Action Ring",
+        window = Gtk.ApplicationWindow(application=self.app, title=RING_TITLE,
                                        decorated=False, resizable=False)
         self.ring = window
         window.connect("close-request", self.close_ring)
@@ -44,51 +66,38 @@ class ActionHub:
         ))
         window.add_controller(controller)
 
-        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         stage = Gtk.Fixed()
-        stage.add_css_class("ring-stage")
-        stage.set_size_request(420, 328)
-        center_x, center_y = 210, 164
-        radius_x, radius_y = 151, 132
-        button_width, button_height = 100, 56
+        stage.set_size_request(290, 290)
+        center, radius, size = 145, 108, 54
         for index, action in enumerate(self.slots):
             angle = index * pi / 4 - pi / 2
             name = self.app.display_action(action) if action else "Boş"
-            label = Gtk.Label(label=name, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR,
-                              justify=Gtk.Justification.CENTER, max_width_chars=10,
-                              lines=2, ellipsize=Pango.EllipsizeMode.END)
-            button = Gtk.Button(child=label, sensitive=bool(action), tooltip_text=name)
-            button.set_size_request(button_width, button_height)
+            button = Gtk.Button(child=ring_icon(action), sensitive=bool(action), tooltip_text=name)
+            button.update_property([Gtk.AccessibleProperty.LABEL], [name])
+            button.set_size_request(size, size)
             button.add_css_class("ring-action")
             button.connect("clicked", lambda _button, value=action: self.run(value))
-            stage.put(button, center_x + radius_x * cos(angle) - button_width / 2,
-                      center_y + radius_y * sin(angle) - button_height / 2)
-        close = Gtk.Button(icon_name="window-close-symbolic", tooltip_text="Halkayı kapat (Esc)")
-        close.add_css_class("ring-close")
-        close.set_size_request(44, 44)
-        close.connect("clicked", lambda _button: window.close())
-        caption = Gtk.Label(label="Action Ring", width_request=102)
-        caption.add_css_class("ring-caption")
-        stage.put(close, center_x - 22, center_y - 31)
-        stage.put(caption, center_x - 51, center_y + 17)
-        buttons = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER, margin_top=3, margin_bottom=11)
-        for text, callback in (("Halkayı düzenle", self.ring_settings),
-                               ("Cihaz tuşuna ata", self.app.assign_ring_dialog)):
-            button = Gtk.Button(label=text)
-            button.add_css_class("flat")
+            stage.put(button, center + radius * cos(angle) - size / 2, center + radius * sin(angle) - size / 2)
 
-            def open_settings(_button, show=callback):
+        for icon, name, dx, dy, callback in (
+            ("window-close", "Halkayı kapat (Esc)", 0, -8, None),
+            ("emblem-system", "Halkayı düzenle", -25, 34, self.ring_settings),
+            ("input-mouse", "Cihaz tuşuna ata", 25, 34, self.app.assign_ring_dialog),
+        ):
+            button = Gtk.Button(child=Gtk.Image(icon_name=f"{icon}-symbolic", pixel_size=20), tooltip_text=name)
+            button.update_property([Gtk.AccessibleProperty.LABEL], [name])
+            button.set_size_request(38, 38)
+
+            def press(_button, show=callback):
                 window.close()
-                self.app.window.present()
-                show()
+                if show:
+                    self.app.window.present()
+                    show()
 
-            button.connect("clicked", open_settings)
-            buttons.append(button)
-        body.append(stage)
-        body.append(buttons)
-        window.set_content(body)
+            button.connect("clicked", press)
+            stage.put(button, center + dx - 19, center + dy - 19)
+        window.set_child(stage)
         window.present()
-        close.grab_focus()
         return GLib.SOURCE_REMOVE
 
     def close_ring(self, _window):

@@ -61,6 +61,15 @@ def photo_transform(image, width, height):
     return scale, (width - image_width * scale) / 2, (height - image_height * scale) / 2
 
 
+def draw_marker(cr, x, y, radius):
+    cr.arc(x, y, radius, 0, math.tau)
+    cr.set_source_rgb(0.47, 0.27, 0.95)
+    cr.fill_preserve()
+    cr.set_line_width(max(1.5, radius * 0.23))
+    cr.set_source_rgb(1, 1, 1)
+    cr.stroke()
+
+
 class CatalogArtwork(Gtk.Overlay):
     def __init__(self, product, icon, height):
         super().__init__(hexpand=True)
@@ -148,11 +157,8 @@ class CatalogArtwork(Gtk.Overlay):
             Gdk.cairo_set_source_pixbuf(cr, self.image, 0, 0)
             cr.paint()
             radius = self.image.get_height() * 0.045
-            cr.set_source_rgba(1, 1, 1, 0.95)
-            cr.set_line_width(max(1.5, radius * 0.18))
             for x, y in self.points.values():
-                cr.arc(x * self.image.get_width(), y * self.image.get_height(), radius, 0, math.tau)
-                cr.stroke()
+                draw_marker(cr, x * self.image.get_width(), y * self.image.get_height(), radius)
 
 
 class Artwork(Gtk.DrawingArea):
@@ -195,10 +201,7 @@ class Artwork(Gtk.DrawingArea):
         Gdk.cairo_set_source_pixbuf(cr, self.image, 0, 0)
         cr.paint()
         for cx, cy in self.targets.values():
-            cr.set_source_rgba(1, 1, 1, 0.96)
-            cr.set_line_width(2.4 if self.kind == "mouse" else 3)
-            cr.arc(cx, cy, 8 if self.kind == "mouse" else 16, 0, math.tau)
-            cr.stroke()
+            draw_marker(cr, cx, cy, 9 if self.kind == "mouse" else 16)
 
     def target(self, x, y):
         scale, left, top = self.transform(self.get_width(), self.get_height())

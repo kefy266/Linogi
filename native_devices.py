@@ -49,6 +49,8 @@ class Key:
 
     @property
     def name(self):
+        if self.code == 264 and self.device.kind == "mouse":
+            return "Tekerlek altındaki düğme"
         return CONTROL_NAMES.get(self.code, f"Tuş 0x{self.code:04X}")
 
     @property

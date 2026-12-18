@@ -57,21 +57,18 @@ window { font-family: "Inter", "Noto Sans", sans-serif; }
 .action-pane .action-choice { padding: 7px 10px; border-radius: 5px; }
 .host-card { background: #fff; border: 1px solid #e7e5ed; border-radius: 12px; padding: 18px; }
 .host-card.selected { border-color: #7546f3; }
-window.action-ring { background: #f6f3ff; }
-.ring-stage { background: radial-gradient(circle at center, #e8dcff 0%, #f6f3ff 65%); }
-.action-ring .ring-action, .action-ring .ring-close {
-  background: white;
-  color: #252036;
-  border: 1px solid #e4daf7;
-  border-radius: 30px;
-  padding: 4px;
-}
-.action-ring .ring-action:hover, .action-ring .ring-close:hover {
-  background: #7546f3;
+.action-ring, .action-ring > contents, .action-ring > decoration { background: transparent; box-shadow: none; }
+.action-ring button {
+  background: transparent;
   color: white;
+  border: none;
+  box-shadow: none;
+  border-radius: 999px;
+  padding: 0;
 }
-.action-ring .ring-action:disabled { color: #777080; }
-.action-ring .ring-caption { font-size: 11px; font-weight: 700; color: #514669; }
+.action-ring button image { -gtk-icon-shadow: 0 1px 2px black, 0 0 5px black; }
+.action-ring button:hover, .action-ring button:focus-visible { background: #7546f3; color: white; }
+.action-ring button:disabled { opacity: 0.45; }
 """
 
 
@@ -581,6 +578,14 @@ class Application(Adw.Application):
             group = groups.setdefault(control.group, [])
             group.append(control)
         if details.shortcut_keys and self.device.identity:
+            if mouse and len(details.shortcut_keys) <= 3:
+                direct_keys = Gtk.Box(spacing=6, halign=Gtk.Align.CENTER)
+                for code, name in details.shortcut_keys:
+                    key_button = Gtk.Button(label=name)
+                    key_button.add_css_class("flat")
+                    key_button.connect("clicked", lambda _button, key=code: self.activate_shortcut(key))
+                    direct_keys.append(key_button)
+                photo.append(direct_keys)
             self.shortcut_group = Adw.PreferencesGroup(title="Kısayollar ve eylemler",
                                                         description=self.shortcut_status)
             self.render_shortcuts(details.shortcut_keys)

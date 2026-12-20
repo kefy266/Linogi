@@ -55,7 +55,6 @@ class ActionHub:
         window = Gtk.ApplicationWindow(application=self.app, title=RING_TITLE,
                                        decorated=False, resizable=False)
         self.ring = window
-        window.connect("close-request", self.close_ring)
         window.add_css_class("action-ring")
         controller = Gtk.ShortcutController()
         controller.set_scope(Gtk.ShortcutScope.MANAGED)
@@ -83,14 +82,23 @@ class ActionHub:
                 button.add_controller(scroll)
             stage.put(button, center + radius * cos(angle) - size / 2, center + radius * sin(angle) - size / 2)
 
-        for icon, name, dx, dy, callback in (
-            ("window-close", "Halkayı kapat (Esc)", 0, -8, None),
-            ("emblem-system", "Halkayı düzenle", -25, 34, self.ring_settings),
-            ("input-mouse", "Cihaz tuşuna ata", 25, 34, self.input_settings),
+        panel_width, panel_height = 140, 94
+        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, width_request=panel_width,
+                        height_request=panel_height)
+        panel.add_css_class("ring-center")
+        clock = Gtk.Label(css_classes=["ring-time"])
+        date = Gtk.Label(css_classes=["ring-date"])
+        panel.append(clock)
+        panel.append(date)
+        controls = Gtk.Box(spacing=4, halign=Gtk.Align.CENTER, valign=Gtk.Align.END, vexpand=True)
+        for icon, name, callback in (
+            ("input-mouse", "Cihaz tuşuna ata", self.input_settings),
+            ("emblem-system", "Halkayı düzenle", self.ring_settings),
+            ("window-close", "Halkayı kapat (Esc)", None),
         ):
-            button = Gtk.Button(child=Gtk.Image(icon_name=f"{icon}-symbolic", pixel_size=20), tooltip_text=name)
+            button = Gtk.Button(child=Gtk.Image(icon_name=f"{icon}-symbolic", pixel_size=17), tooltip_text=name)
             button.update_property([Gtk.AccessibleProperty.LABEL], [name])
-            button.set_size_request(38, 38)
+            button.set_size_request(32, 32)
 
             def press(_button, show=callback):
                 window.close()
@@ -99,12 +107,25 @@ class ActionHub:
                     show()
 
             button.connect("clicked", press)
-            stage.put(button, center + dx - 19, center + dy - 19)
+            controls.append(button)
+        panel.append(controls)
+        stage.put(panel, center - panel_width / 2, center - panel_height / 2)
+
+        def update_clock():
+            now = GLib.DateTime.new_now_local()
+            clock.set_text(now.format("%H:%M"))
+            date.set_text(now.format("%d.%m.%Y"))
+            return GLib.SOURCE_CONTINUE
+
+        update_clock()
+        timer = GLib.timeout_add_seconds(1, update_clock)
+        window.connect("close-request", self.close_ring, timer)
         window.set_child(stage)
         window.present()
         return GLib.SOURCE_REMOVE
 
-    def close_ring(self, _window):
+    def close_ring(self, _window, timer):
+        GLib.source_remove(timer)
         self.ring = None
         return False
 

@@ -70,6 +70,18 @@ window { font-family: "Inter", "Noto Sans", sans-serif; }
 }
 .action-ring button:hover, .action-ring button:focus-visible { background: #7546f3; border-color: #7546f3; }
 .action-ring button:disabled { opacity: 0.45; }
+.action-ring .ring-center {
+  background: white;
+  border: 1px solid #e8e3ef;
+  border-radius: 16px;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.24);
+  padding: 6px;
+  color: #171420;
+}
+.action-ring .ring-center button { background: transparent; border: none; box-shadow: none; }
+.action-ring .ring-center button:hover, .action-ring .ring-center button:focus-visible { background: #7546f3; }
+.action-ring .ring-time { font-size: 22px; font-weight: 700; }
+.action-ring .ring-date { color: #5f586c; font-size: 11px; }
 """
 
 

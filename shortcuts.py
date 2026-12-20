@@ -215,9 +215,10 @@ def execute(action, keyboard, pointer, show_ring=lambda: None):
         show_ring()
 
 
-def virtual_devices(stack, actions):
+def virtual_devices(stack, actions=(), *, extra_keys=()):
     codes = {code for code in ecodes.keys if 0 < code < ecodes.BTN_MISC}
     codes.update(code for action in actions for code in key_codes(action))
+    codes.update(extra_keys)
     keyboard = stack.enter_context(UInput({ecodes.EV_KEY: sorted(codes)}, name="Linogi Klavye"))
     pointer = stack.enter_context(UInput({
         ecodes.EV_KEY: list(set(MOUSE_BUTTONS.values())),
@@ -226,15 +227,41 @@ def virtual_devices(stack, actions):
     return keyboard, pointer
 
 
-def run_once(text, show_ring):
-    action = parse_action(text)
-    if action.kind in ("app", "ring", "disabled"):
-        execute(action, None, None, show_ring)
-        return
-    with ExitStack() as stack:
-        keyboard, pointer = virtual_devices(stack, (action,))
-        time.sleep(0.35)
-        execute(action, keyboard, pointer, show_ring)
+class ActionRunner:
+    """Keep the ring's virtual input devices ready between actions."""
+
+    def __init__(self, show_ring):
+        self.show_ring = show_ring
+        self.devices = None
+
+    def prepare(self):
+        if self.devices is not None:
+            return
+        codes = {code for name, code in ecodes.ecodes.items() if name.startswith("KEY_") and 0 < code < ecodes.KEY_MAX}
+        with ExitStack() as stack:
+            self.keyboard, self.pointer = virtual_devices(stack, extra_keys=codes)
+            self.devices = stack.pop_all()
+        self.ready_at = time.monotonic() + 0.35
+
+    def run(self, text):
+        action = parse_action(text)
+        if action.kind in ("app", "ring", "disabled", "wait"):
+            execute(action, None, None, self.show_ring)
+            return
+        self.prepare()
+        remaining = self.ready_at - time.monotonic()
+        if remaining > 0:
+            time.sleep(remaining)
+        try:
+            execute(action, self.keyboard, self.pointer, self.show_ring)
+        except OSError:
+            self.close()
+            raise
+
+    def close(self):
+        if self.devices is not None:
+            self.devices.close()
+            self.devices = None
 
 
 class ShortcutService:

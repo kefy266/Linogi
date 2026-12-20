@@ -325,6 +325,8 @@ class Application(Adw.Application):
     def focus_changed(self, app_id):
         self.active_app = app_id
         self.service.replace(shortcuts.for_application(self.bindings, app_id))
+        if app_id:
+            self.actions.focus_restored()
 
     def page(self, widget):
         self.shortcut_group = None

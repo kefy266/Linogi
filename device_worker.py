@@ -25,6 +25,11 @@ def main():
         send(event="ring", value=None)
 
     service = shortcuts.ShortcutService(lambda message: send(event="status", value=message), show_ring)
+    actions = shortcuts.ActionRunner(show_ring)
+    try:
+        actions.prepare()
+    except OSError:
+        pass  # Read-only device management still works if uinput is unavailable.
     pairing = None
     pairing_id = None
     try:
@@ -46,7 +51,7 @@ def main():
                     service.replace(request["bindings"])
                     continue
                 elif job == "action":
-                    shortcuts.run_once(request["text"], show_ring)
+                    actions.run(request["text"])
                     continue
                 elif job == "bolt-start":
                     token = request["session"]
@@ -81,6 +86,7 @@ def main():
             pairing.cancelled.set()
             pairing.thread.join()
         service.close()
+        actions.close()
         wire.close()
 
 

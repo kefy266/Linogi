@@ -19,6 +19,7 @@ function isRing(window) {{
 function raiseRing(window) {{
     if (isRing(window)) {{
         window.keepAbove = true;
+        window.desktops = [workspace.currentDesktop];
         const cursor = workspace.cursorPos;
         const area = workspace.clientArea(KWin.PlacementArea, workspace.screenAt(cursor), workspace.currentDesktop);
         const frame = window.frameGeometry;

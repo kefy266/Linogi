@@ -40,6 +40,8 @@ class ActionHub:
     def __init__(self, application):
         self.app = application
         self.ring = None
+        self.pending_action = None
+        self.focus_timeout = 0
         self.error = None
         try:
             self.slots = shortcuts.load_ring()
@@ -49,23 +51,12 @@ class ActionHub:
 
     def show_ring(self):
         if self.ring is not None:
-            self.ring.present()
-            return GLib.SOURCE_REMOVE
+            self.ring.close()
         window = Gtk.ApplicationWindow(application=self.app, title=RING_TITLE,
                                        decorated=False, resizable=False)
         self.ring = window
         window.connect("close-request", self.close_ring)
         window.add_css_class("action-ring")
-        was_active = False
-
-        def activation_changed(ring, _property):
-            nonlocal was_active
-            if ring.is_active():
-                was_active = True
-            elif was_active and self.ring is ring:
-                ring.close()
-
-        window.connect("notify::is-active", activation_changed)
         controller = Gtk.ShortcutController()
         controller.set_scope(Gtk.ShortcutScope.MANAGED)
         controller.add_shortcut(Gtk.Shortcut.new(
@@ -84,6 +75,12 @@ class ActionHub:
             button.set_size_request(size, size)
             button.add_css_class("ring-action")
             button.connect("clicked", lambda _button, value=action: self.run(value))
+            if action.casefold() == "mute":
+                button.set_tooltip_text(f"{name} · Tekerlekle sesi ayarla")
+                scroll = Gtk.EventControllerScroll.new(Gtk.EventControllerScrollFlags.VERTICAL |
+                                                       Gtk.EventControllerScrollFlags.DISCRETE)
+                scroll.connect("scroll", self.scroll_volume)
+                button.add_controller(scroll)
             stage.put(button, center + radius * cos(angle) - size / 2, center + radius * sin(angle) - size / 2)
 
         for icon, name, dx, dy, callback in (
@@ -148,6 +145,7 @@ class ActionHub:
             if deadline:
                 GLib.source_remove(deadline)
                 deadline = 0
+            inputs.paused = False
             listen.set_sensitive(not inputs.error)
             native.set_sensitive(True)
 
@@ -216,6 +214,7 @@ class ActionHub:
             if not watches:
                 status.set_text("Giriş cihazları okunamadı. Linogi giriş izinlerini kontrol et.")
                 return
+            inputs.paused = True
             status.set_text("Kullanacağın tuşa bas ve bırak…")
             native.set_sensitive(False)
             listen.set_sensitive(False)
@@ -226,10 +225,6 @@ class ActionHub:
                 if update([*inputs.entries, pending], f"{ring_input.button_name(pending.code)} Action Ring’e atandı."):
                     save.set_sensitive(False)
 
-        def closed(_dialog):
-            stop()
-            inputs.paused = False
-
         def select_native(_button):
             dialog.close()
             self.app.assign_ring_dialog()
@@ -237,11 +232,10 @@ class ActionHub:
         saved_rows = []
         list_saved()
         status.set_text(inputs.error or "")
-        inputs.paused = True
         native.connect("clicked", select_native)
         listen.connect("clicked", capture)
         save.connect("clicked", assign)
-        dialog.connect("closed", closed)
+        dialog.connect("closed", lambda _dialog: stop())
         keyboard = Gtk.EventControllerKey()
         keyboard.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         keyboard.connect("key-pressed", lambda *_args: bool(watches))
@@ -250,18 +244,51 @@ class ActionHub:
         dialog.set_child(toolbar)
         dialog.present(self.app.window)
 
+    def send_action(self, action):
+        try:
+            self.app.service.send("action", text=action)
+        except RuntimeError as error:
+            self.app.notify_error(str(error))
+
+    def scroll_volume(self, _controller, _dx, dy):
+        if not dy:
+            return False
+        action = "VolumeUp" if dy < 0 else "VolumeDown"
+        for _ in range(max(1, abs(round(dy)))):
+            self.send_action(action)
+        return True
+
+    def dispatch_pending(self):
+        action, self.pending_action = self.pending_action, None
+        self.focus_timeout = 0
+        if action is not None:
+            self.send_action(action)
+        return GLib.SOURCE_REMOVE
+
+    def focus_restored(self):
+        if self.focus_timeout:
+            GLib.source_remove(self.focus_timeout)
+            self.dispatch_pending()
+
     def run(self, action):
+        display = self.ring.get_display()
+        self.focus_restored()
+        if self.app.profiles_available and action.casefold() not in (
+            "mute", "volumeup", "volumedown", "playpause", "prevtrack", "nexttrack",
+        ):
+            # KWin reports the newly focused application after the overlay is dismissed.
+            self.pending_action = action
+            self.focus_timeout = GLib.timeout_add(120, self.dispatch_pending)
+            self.ring.close()
+            return
         self.ring.close()
 
         def dispatch():
-            try:
-                self.app.service.send("action", text=action)
-            except RuntimeError as error:
-                self.app.notify_error(str(error))
+            display.sync()
+            self.send_action(action)
             return GLib.SOURCE_REMOVE
 
-        # Closing the ring gives keyboard focus back to the previous app first.
-        GLib.timeout_add(160, dispatch)
+        GLib.idle_add(dispatch)
 
     def gallery(self, select=None):
         dialog = Adw.Dialog(title="Eylem galerisi", content_width=540, content_height=590)

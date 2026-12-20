@@ -91,6 +91,7 @@ class ActionHub:
         panel.append(clock)
         panel.append(date)
         controls = Gtk.Box(spacing=4, halign=Gtk.Align.CENTER, valign=Gtk.Align.END, vexpand=True)
+        controls.append(self.applications_button(window))
         for icon, name, callback in (
             ("input-mouse", "Cihaz tuşuna ata", self.input_settings),
             ("emblem-system", "Halkayı düzenle", self.ring_settings),
@@ -98,7 +99,7 @@ class ActionHub:
         ):
             button = Gtk.Button(child=Gtk.Image(icon_name=f"{icon}-symbolic", pixel_size=17), tooltip_text=name)
             button.update_property([Gtk.AccessibleProperty.LABEL], [name])
-            button.set_size_request(32, 32)
+            button.set_size_request(28, 30)
 
             def press(_button, show=callback):
                 window.close()
@@ -128,6 +129,64 @@ class ActionHub:
         GLib.source_remove(timer)
         self.ring = None
         return False
+
+    def assigned_applications(self):
+        actions = [*self.slots, *(action for keys in self.app.bindings.values()
+                                 for profiles in keys.values() for action in profiles.values())]
+        identifiers = dict.fromkeys(step[4:] for action in actions for part in action.split(";")
+                                    if (step := part.strip()).startswith("app:"))
+        apps = (shortcuts.desktop_app(app_id) for app_id in identifiers)
+        return sorted((app for app in apps if app is not None), key=lambda app: app.get_display_name().casefold())
+
+    def applications_button(self, window):
+        button = Gtk.MenuButton(child=Gtk.Image(icon_name="view-app-grid-symbolic", pixel_size=17),
+                                tooltip_text="Atanan uygulamalar")
+        button.update_property([Gtk.AccessibleProperty.LABEL], ["Atanan uygulamalar"])
+        button.set_size_request(28, 30)
+        popover = Gtk.Popover(position=Gtk.PositionType.RIGHT)
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, width_request=228)
+        body.append(Gtk.Label(label="Atanan uygulamalar", xalign=0, css_classes=["heading"]))
+        apps = self.assigned_applications()
+        if apps:
+            listing = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+            for app in apps:
+                row = Gtk.ListBoxRow()
+                contents = Gtk.Box(spacing=8, margin_top=6, margin_bottom=6, margin_start=6, margin_end=6)
+                icon = app.get_icon()
+                contents.append(Gtk.Image(gicon=icon, pixel_size=22) if icon
+                                else Gtk.Image(icon_name="system-run-symbolic", pixel_size=22))
+                contents.append(Gtk.Label(label=app.get_display_name(), xalign=0, wrap=True))
+                row.set_child(contents)
+                listing.append(row)
+
+            def launch(_list, row):
+                app = apps[row.get_index()]
+                try:
+                    app.launch([], window.get_display().get_app_launch_context())
+                except GLib.Error as error:
+                    self.app.notify_error(str(error))
+                    return
+                window.close()
+
+            listing.connect("row-activated", launch)
+            body.append(Gtk.ScrolledWindow(child=listing, max_content_height=245, propagate_natural_height=True,
+                                           hscrollbar_policy=Gtk.PolicyType.NEVER))
+        else:
+            body.append(Gtk.Label(label="Henüz bir uygulama atanmadı.", xalign=0, css_classes=["dim-label"]))
+
+        add = Gtk.Button(label="Halkaya uygulama ata")
+        add.add_css_class("flat")
+
+        def assign(_button):
+            window.close()
+            self.app.window.present()
+            self.ring_settings()
+
+        add.connect("clicked", assign)
+        body.append(add)
+        popover.set_child(body)
+        button.set_popover(popover)
+        return button
 
     def input_settings(self):
         inputs = self.app.ring_inputs
@@ -369,7 +428,18 @@ class ActionHub:
         browse = Gtk.Button(icon_name="view-list-symbolic", valign=Gtk.Align.CENTER, tooltip_text="Galeriyi aç")
         browse.connect("clicked", lambda _button: self.gallery(entry.set_text))
         gallery.add_suffix(browse)
-        for row in (position, entry, gallery):
+        apps = self.app.installed_apps()
+        app_picker = Adw.ComboRow(title="Uygulama aç", enable_search=True, model=Gtk.StringList.new(
+            ["Uygulama seç…", *(app.get_display_name() for app in apps)]))
+
+        def pick_app(row, _property):
+            index = row.get_selected()
+            if 0 < index <= len(apps):
+                entry.set_text(f"app:{apps[index - 1].get_id()}")
+                row.set_selected(0)
+
+        app_picker.connect("notify::selected", pick_app)
+        for row in (position, entry, gallery, app_picker):
             group.add(row)
         error_label = Gtk.Label(wrap=True, visible=False)
         error_label.add_css_class("error")

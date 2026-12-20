@@ -41,6 +41,7 @@ desktop-file-install --dir="${XDG_CONFIG_HOME:-$HOME/.config}/autostart" \
 
 - Üst çubuktaki **Action Ring** sekiz eylemi şeffaf bir halkada simgelerle gösterir. KDE’de atanmış tuşa başka bir uygulamadayken bastığında halka, imlecin çevresinde ve o uygulamanın önünde açılır. Ortadaki ayar ve fare simgeleriyle halkayı düzenleyebilir veya desteklenen bir fare ya da klavye tuşuna atayabilirsin.
 - **Sesi kapat / aç** simgesinin üstünde tekerleği yukarı kaydırarak sesi artır, aşağı kaydırarak azalt. Kaydırırken halka açık kalır.
+- Ortadaki **Atanan uygulamalar** simgesi, halka konumlarına veya cihaz tuşlarına atanmış uygulamaları listeler ve tek tıkla açar. **Halkaya uygulama ata** ile listeye bir uygulama ekleyebilirsin.
 - **Cihaz tuşuna ata → Tuşu algıla** ile cihaz seçmeden klavye, fare, dokunmatik yüzey veya oyun kolundaki bir tuşa basarak atama yapabilirsin. Bu yöntemde tuş kendi işlevini de sürdürür. İlk kullanımda aktif yerel oturuma erişim vermek için `sudo install -Dm644 udev/60-linogi-ring.rules /etc/udev/rules.d/60-linogi-ring.rules`, `sudo udevadm control --reload-rules` ve `sudo udevadm trigger --subsystem-match=input --action=change` komutlarını çalıştır.
 - **Eylem galerisi** hazır kısayollar ve makrolar içerir. Logitech Marketplace’e bağlanmaz.
 - **Bilgisayarlar arası paylaşım** fare, klavye ve pano için Deskflow’u açar. Deskflow’u karşı bilgisayarda da kurup eşleştir. Erişilebilir ve eşleştirilmiş KDE Connect cihazlarına dosya veya pano gönderebilirsin. Bu, Logitech Flow ağına bağlanmaz.

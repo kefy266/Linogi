@@ -20,6 +20,7 @@ from artwork import ASSETS, FILENAMES, Artwork, CatalogArtwork
 from device_client import DeviceClient
 import focus
 import product_art
+import ring_input
 import sharing
 import shortcuts
 
@@ -59,15 +60,14 @@ window { font-family: "Inter", "Noto Sans", sans-serif; }
 .host-card.selected { border-color: #7546f3; }
 .action-ring, .action-ring > contents, .action-ring > decoration { background: transparent; box-shadow: none; }
 .action-ring button {
-  background: transparent;
-  color: white;
-  border: none;
-  box-shadow: none;
+  background: white;
+  color: #000;
+  border: 1px solid #e8e3ef;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.24);
   border-radius: 999px;
   padding: 0;
 }
-.action-ring button image { -gtk-icon-shadow: 0 1px 2px black, 0 0 5px black; }
-.action-ring button:hover, .action-ring button:focus-visible { background: #7546f3; color: white; }
+.action-ring button:hover, .action-ring button:focus-visible { background: #7546f3; border-color: #7546f3; }
 .action-ring button:disabled { opacity: 0.45; }
 """
 
@@ -154,6 +154,7 @@ class Application(Adw.Application):
         self.short_window = False
         self.section = "buttons"
         self.actions = ActionHub(self)
+        self.ring_inputs = ring_input.RingInputs(self.actions.show_ring)
         try:
             self.bindings = shortcuts.load()
         except (OSError, ValueError) as error:
@@ -165,7 +166,7 @@ class Application(Adw.Application):
 
     def do_command_line(self, command_line):
         if command_line.get_options_dict().contains("background"):
-            if self.bindings:
+            if self.bindings or self.ring_inputs.entries:
                 self.start(background=True)
         else:
             self.activate()
@@ -223,7 +224,7 @@ class Application(Adw.Application):
         for title, name, handler in (
             ("Action Ring’i aç", "ring", self.actions.show_ring),
             ("Action Ring’i düzenle", "edit-ring", self.actions.ring_settings),
-            ("Action Ring’i tuşa ata", "assign-ring", self.assign_ring_dialog),
+            ("Action Ring’i tuşa ata", "assign-ring", self.actions.input_settings),
             ("Eylem galerisi", "gallery", self.actions.gallery),
             ("Model kataloğu", "models", self.model_catalog),
             ("Bilgisayarlar arası paylaşım", "sharing", lambda: sharing.show(self)),
@@ -247,11 +248,13 @@ class Application(Adw.Application):
         self.focus = focus.KWinFocus(self.get_dbus_connection(), self.focus_changed)
         self.profiles_available = self.focus.start()
         self.focus_changed("")
+        self.ring_inputs.start()
         if self.binding_error:
             self.toast.add_toast(Adw.Toast.new(self.binding_error))
         self.refresh_devices()
 
     def do_shutdown(self):
+        self.ring_inputs.close()
         if self.focus is not None:
             self.focus.close()
         if self.service is not None:
@@ -259,7 +262,7 @@ class Application(Adw.Application):
         Adw.Application.do_shutdown(self)
 
     def close_window(self, _window):
-        if self.bindings:
+        if self.bindings or self.ring_inputs.entries:
             self.window.set_visible(False)
             return True
         self.quit()
@@ -1071,7 +1074,18 @@ class Application(Adw.Application):
         status.set_xalign(0)
         assign = Gtk.Button(label="Ata", halign=Gtk.Align.END, sensitive=False)
         assign.add_css_class("suggested-action")
-        for widget in (group, status, assign):
+        other = Gtk.Button(label="Tuş algılayarak ata")
+        other.add_css_class("flat")
+
+        def detect_key(_button):
+            dialog.close()
+            self.actions.input_settings()
+
+        other.connect("clicked", detect_key)
+        buttons = Gtk.Box(spacing=8, halign=Gtk.Align.END)
+        buttons.append(other)
+        buttons.append(assign)
+        for widget in (group, status, buttons):
             content.append(widget)
         toolbar.set_content(content)
         dialog.set_child(toolbar)

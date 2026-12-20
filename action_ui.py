@@ -4,6 +4,7 @@ from math import cos, pi, sin
 
 from gi.repository import Adw, Gdk, GLib, Gtk
 
+import ring_input
 import shortcuts
 from focus import RING_TITLE
 
@@ -31,11 +32,7 @@ RING_ICONS = {
 
 
 def ring_icon(action):
-    if action.startswith("app:"):
-        desktop = shortcuts.desktop_app(action[4:])
-        if desktop is not None and desktop.get_icon() is not None:
-            return Gtk.Image(gicon=desktop.get_icon(), pixel_size=28)
-    name = RING_ICONS.get(action, "input-keyboard")
+    name = "system-run" if action.startswith("app:") else RING_ICONS.get(action, "input-keyboard")
     return Gtk.Image(icon_name=f"{name}-symbolic", pixel_size=28)
 
 
@@ -92,7 +89,7 @@ class ActionHub:
         for icon, name, dx, dy, callback in (
             ("window-close", "Halkayı kapat (Esc)", 0, -8, None),
             ("emblem-system", "Halkayı düzenle", -25, 34, self.ring_settings),
-            ("input-mouse", "Cihaz tuşuna ata", 25, 34, self.app.assign_ring_dialog),
+            ("input-mouse", "Cihaz tuşuna ata", 25, 34, self.input_settings),
         ):
             button = Gtk.Button(child=Gtk.Image(icon_name=f"{icon}-symbolic", pixel_size=20), tooltip_text=name)
             button.update_property([Gtk.AccessibleProperty.LABEL], [name])
@@ -113,6 +110,145 @@ class ActionHub:
     def close_ring(self, _window):
         self.ring = None
         return False
+
+    def input_settings(self):
+        inputs = self.app.ring_inputs
+        dialog = Adw.Dialog(title="Action Ring’i tuşa ata", content_width=500, content_height=365)
+        toolbar = Adw.ToolbarView()
+        toolbar.add_top_bar(Adw.HeaderBar())
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16, margin_top=12, margin_bottom=18,
+                       margin_start=18, margin_end=18)
+        group = Adw.PreferencesGroup(title="Action Ring tuşu",
+                                     description="Tuşu algıla’ya bas, ardından kullanacağın klavye veya fare tuşuna bas ve bırak. "
+                                                 "Tuş normal işlevini de sürdürür.")
+        body.append(group)
+        status = Gtk.Label(wrap=True, xalign=0)
+        body.append(status)
+        buttons = Gtk.Box(spacing=8, halign=Gtk.Align.END)
+        native = Gtk.Button(label="Logitech tuş listesinden seç")
+        native.add_css_class("flat")
+        listen = Gtk.Button(label="Tuşu algıla", sensitive=not inputs.error)
+        save = Gtk.Button(label="Ata", sensitive=False)
+        save.add_css_class("suggested-action")
+        buttons.append(native)
+        buttons.append(listen)
+        buttons.append(save)
+        body.append(buttons)
+        saved = Adw.PreferencesGroup(title="Atanmış tuşlar")
+        body.append(saved)
+        watches = []
+        deadline = 0
+        pending = None
+
+        def stop():
+            nonlocal deadline
+            for watch in watches:
+                watch.close()
+            watches.clear()
+            if deadline:
+                GLib.source_remove(deadline)
+                deadline = 0
+            listen.set_sensitive(not inputs.error)
+            native.set_sensitive(True)
+
+        def list_saved():
+            for row in saved_rows:
+                saved.remove(row)
+            saved_rows.clear()
+            for item in inputs.entries:
+                row = Adw.ActionRow(title=GLib.markup_escape_text(item.name),
+                                    subtitle=ring_input.button_name(item.code))
+                remove = Gtk.Button(icon_name="edit-delete-symbolic", tooltip_text="Atamayı kaldır",
+                                    valign=Gtk.Align.CENTER)
+                remove.connect("clicked", lambda _button, target=item: update(
+                    [entry for entry in inputs.entries if entry != target], "Atama kaldırıldı."))
+                row.add_suffix(remove)
+                saved.add(row)
+                saved_rows.append(row)
+            saved.set_visible(bool(saved_rows))
+
+        def update(entries, message):
+            try:
+                inputs.save(entries)
+            except (OSError, ValueError) as error:
+                status.set_text(str(error))
+                return False
+            status.set_text(message)
+            list_saved()
+            return True
+
+        def capture(_button):
+            nonlocal deadline, pending
+            pending = None
+            save.set_sensitive(False)
+            sources = ring_input.devices()
+            if not sources:
+                status.set_text("Desteklenen giriş cihazı bulunamadı.")
+                return
+            pressed = set()
+
+            def received(source, code, value):
+                nonlocal pending
+                key = source.path, code
+                if value == 1:
+                    pressed.add(key)
+                elif value == 0 and key in pressed:
+                    stop()
+                    pending = ring_input.Trigger(source.identity, source.name, code)
+                    exists = pending in inputs.entries
+                    save.set_sensitive(not exists)
+                    name = f"{source.name} · {ring_input.button_name(code)}"
+                    status.set_text(f"{name} zaten atanmış." if exists else f"Algılanan tuş: {name}")
+
+            def expired():
+                nonlocal deadline
+                deadline = 0
+                stop()
+                status.set_text("Süre doldu. Tuşu algıla’ya yeniden bas.")
+                return GLib.SOURCE_REMOVE
+
+            for source in sources:
+                try:
+                    watches.append(ring_input.Watch(source.path,
+                        lambda code, value, device=source: received(device, code, value), lambda: None))
+                except OSError:
+                    continue
+            if not watches:
+                status.set_text("Giriş cihazları okunamadı. Linogi giriş izinlerini kontrol et.")
+                return
+            status.set_text("Kullanacağın tuşa bas ve bırak…")
+            native.set_sensitive(False)
+            listen.set_sensitive(False)
+            deadline = GLib.timeout_add_seconds(12, expired)
+
+        def assign(_button):
+            if pending is not None and pending not in inputs.entries:
+                if update([*inputs.entries, pending], f"{ring_input.button_name(pending.code)} Action Ring’e atandı."):
+                    save.set_sensitive(False)
+
+        def closed(_dialog):
+            stop()
+            inputs.paused = False
+
+        def select_native(_button):
+            dialog.close()
+            self.app.assign_ring_dialog()
+
+        saved_rows = []
+        list_saved()
+        status.set_text(inputs.error or "")
+        inputs.paused = True
+        native.connect("clicked", select_native)
+        listen.connect("clicked", capture)
+        save.connect("clicked", assign)
+        dialog.connect("closed", closed)
+        keyboard = Gtk.EventControllerKey()
+        keyboard.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        keyboard.connect("key-pressed", lambda *_args: bool(watches))
+        dialog.add_controller(keyboard)
+        toolbar.set_content(Gtk.ScrolledWindow(child=body, hscrollbar_policy=Gtk.PolicyType.NEVER))
+        dialog.set_child(toolbar)
+        dialog.present(self.app.window)
 
     def run(self, action):
         self.ring.close()

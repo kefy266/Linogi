@@ -1,0 +1,9 @@
+# Optional: allow the active local session to use keyboard, pointer and gamepad events for Action Ring.
+SUBSYSTEM!="input", GOTO="linogi_ring_end"
+KERNEL!="event*", GOTO="linogi_ring_end"
+DEVPATH=="/devices/virtual/input/*", GOTO="linogi_ring_end"
+ENV{ID_INPUT_KEYBOARD}=="1", TAG+="uaccess"
+ENV{ID_INPUT_MOUSE}=="1", TAG+="uaccess"
+ENV{ID_INPUT_TOUCHPAD}=="1", TAG+="uaccess"
+ENV{ID_INPUT_JOYSTICK}=="1", TAG+="uaccess"
+LABEL="linogi_ring_end"

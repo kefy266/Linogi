@@ -5,7 +5,7 @@ POP Mouse ve POP Icon Keys ile Windows 11’deki Logi Options+ cihaz ekranları 
 ## CachyOS / Arch Linux
 
 ```sh
-sudo pacman -S --needed libadwaita python-gobject python-cairo python-evdev v4l-utils
+sudo pacman -S --needed libadwaita python-gobject python-cairo python-evdev python-pyudev v4l-utils
 sudo install -Dm644 udev/60-linogi.rules /etc/udev/rules.d/60-linogi.rules
 sudo udevadm control --reload-rules
 python app.py
@@ -40,6 +40,7 @@ desktop-file-install --dir="${XDG_CONFIG_HOME:-$HOME/.config}/autostart" \
 ## Halka, galeri ve paylaşım
 
 - Üst çubuktaki **Action Ring** sekiz eylemi şeffaf bir halkada simgelerle gösterir. KDE’de halka imlecin bulunduğu ekranda, imlecin çevresinde ve diğer pencerelerin önünde açılır. Ortadaki ayar ve fare simgeleriyle halkayı düzenleyebilir veya desteklenen bir fare ya da klavye tuşuna atayabilirsin.
+- **Cihaz tuşuna ata → Tuşu algıla** ile cihaz seçmeden klavye, fare, dokunmatik yüzey veya oyun kolundaki bir tuşa basarak atama yapabilirsin. Bu yöntemde tuş kendi işlevini de sürdürür. İlk kullanımda aktif yerel oturuma erişim vermek için `sudo install -Dm644 udev/60-linogi-ring.rules /etc/udev/rules.d/60-linogi-ring.rules`, `sudo udevadm control --reload-rules` ve `sudo udevadm trigger --subsystem-match=input --action=change` komutlarını çalıştır.
 - **Eylem galerisi** hazır kısayollar ve makrolar içerir. Logitech Marketplace’e bağlanmaz.
 - **Bilgisayarlar arası paylaşım** fare, klavye ve pano için Deskflow’u açar. Deskflow’u karşı bilgisayarda da kurup eşleştir. Erişilebilir ve eşleştirilmiş KDE Connect cihazlarına dosya veya pano gönderebilirsin. Bu, Logitech Flow ağına bağlanmaz.
 

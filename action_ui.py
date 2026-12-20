@@ -2,7 +2,7 @@
 
 from math import cos, pi, sin
 
-from gi.repository import Adw, Gdk, GLib, Gtk
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
 import ring_input
 import shortcuts
@@ -43,11 +43,17 @@ class ActionHub:
         self.pending_action = None
         self.focus_timeout = 0
         self.error = None
+        self.apps_error = None
         try:
             self.slots = shortcuts.load_ring()
         except (OSError, ValueError) as error:
             self.error = str(error)
             self.slots = shortcuts.DEFAULT_RING
+        try:
+            self.quick_apps = shortcuts.load_ring_apps()
+        except (OSError, ValueError) as error:
+            self.apps_error = str(error)
+            self.quick_apps = ()
 
     def show_ring(self):
         if self.ring is not None:
@@ -90,25 +96,21 @@ class ActionHub:
         date = Gtk.Label(css_classes=["ring-date"])
         panel.append(clock)
         panel.append(date)
-        controls = Gtk.Box(spacing=4, halign=Gtk.Align.CENTER, valign=Gtk.Align.END, vexpand=True)
+        controls = Gtk.Box(spacing=7, halign=Gtk.Align.CENTER, valign=Gtk.Align.END, vexpand=True)
         controls.append(self.applications_button(window))
-        for icon, name, callback in (
-            ("input-mouse", "Cihaz tuşuna ata", self.input_settings),
-            ("emblem-system", "Halkayı düzenle", self.ring_settings),
-            ("window-close", "Halkayı kapat (Esc)", None),
-        ):
-            button = Gtk.Button(child=Gtk.Image(icon_name=f"{icon}-symbolic", pixel_size=17), tooltip_text=name)
-            button.update_property([Gtk.AccessibleProperty.LABEL], [name])
-            button.set_size_request(28, 30)
-
-            def press(_button, show=callback):
-                window.close()
-                if show:
-                    self.app.window.present()
-                    show()
-
-            button.connect("clicked", press)
-            controls.append(button)
+        settings = Gio.Menu()
+        settings.append("Eylem halkasını düzenle", "app.edit-ring")
+        settings.append("Cihaz tuşuna ata", "app.assign-ring")
+        menu = Gtk.MenuButton(child=Gtk.Image(icon_name="open-menu-symbolic", pixel_size=17),
+                              tooltip_text="Action Ring ayar menüsü", menu_model=settings,
+                              width_request=28, height_request=30)
+        menu.update_property([Gtk.AccessibleProperty.LABEL], ["Action Ring ayar menüsü"])
+        controls.append(menu)
+        close = Gtk.Button(child=Gtk.Image(icon_name="window-close-symbolic", pixel_size=17),
+                           tooltip_text="Halkayı kapat (Esc)", width_request=28, height_request=30)
+        close.update_property([Gtk.AccessibleProperty.LABEL], ["Halkayı kapat"])
+        close.connect("clicked", lambda _button: window.close())
+        controls.append(close)
         panel.append(controls)
         stage.put(panel, center - panel_width / 2, center - panel_height / 2)
 
@@ -133,8 +135,9 @@ class ActionHub:
     def assigned_applications(self):
         actions = [*self.slots, *(action for keys in self.app.bindings.values()
                                  for profiles in keys.values() for action in profiles.values())]
-        identifiers = dict.fromkeys(step[4:] for action in actions for part in action.split(";")
-                                    if (step := part.strip()).startswith("app:"))
+        identifiers = dict.fromkeys(self.quick_apps)
+        identifiers.update(dict.fromkeys(step[4:] for action in actions for part in action.split(";")
+                                         if (step := part.strip()).startswith("app:")))
         apps = (shortcuts.desktop_app(app_id) for app_id in identifiers)
         return sorted((app for app in apps if app is not None), key=lambda app: app.get_display_name().casefold())
 
@@ -174,11 +177,10 @@ class ActionHub:
         else:
             body.append(Gtk.Label(label="Henüz bir uygulama atanmadı.", xalign=0, css_classes=["dim-label"]))
 
-        add = Gtk.Button(label="Halkaya uygulama ata")
+        add = Gtk.Button(label="Uygulama ekle")
         add.add_css_class("flat")
 
         def assign(_button):
-            window.close()
             self.ring_settings(section="apps")
 
         add.connect("clicked", assign)
@@ -188,6 +190,9 @@ class ActionHub:
         return button
 
     def input_settings(self):
+        if self.ring is not None:
+            self.ring.close()
+        self.app.window.present()
         inputs = self.app.ring_inputs
         dialog = Adw.Dialog(title="Action Ring’i tuşa ata", content_width=500, content_height=365)
         toolbar = Adw.ToolbarView()
@@ -409,6 +414,8 @@ class ActionHub:
         dialog.present(self.app.window)
 
     def ring_settings(self, preset=None, *, section="shortcuts"):
+        if self.ring is not None:
+            self.ring.close()
         body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18, margin_top=20, margin_bottom=20,
                        margin_start=16, margin_end=16)
         stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, vhomogeneous=False)
@@ -432,14 +439,17 @@ class ActionHub:
         key_group.add(entry)
         stack.add_titled(key_group, "shortcuts", "Kısayollar")
 
-        app_group = Adw.PreferencesGroup(title="Uygulamalar",
+        app_group = Adw.PreferencesGroup(title="Halka konumuna uygulama ata",
                                          description="Bu konumdan açılacak uygulamayı seç.")
         apps = self.app.installed_apps()
         app_values = ["", *(f"app:{app.get_id()}" for app in apps)]
         app_picker = Adw.ComboRow(title="Uygulama aç", enable_search=True, model=Gtk.StringList.new(
             ["Uygulama seç…", *(app.get_display_name() for app in apps)]))
         app_group.add(app_picker)
-        stack.add_titled(app_group, "apps", "Uygulamalar")
+        app_page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
+        app_page.append(self.quick_apps_group(apps))
+        app_page.append(app_group)
+        stack.add_titled(app_page, "apps", "Uygulamalar")
         stack.set_visible_child_name(section)
         body.append(stack)
 
@@ -526,6 +536,68 @@ class ActionHub:
         save.connect("clicked", update)
         load_slot()
         self.app.show_ring_editor(Adw.Clamp(maximum_size=730, tightening_threshold=620, child=body))
+
+    def quick_apps_group(self, apps):
+        group = Adw.PreferencesGroup(title="Hızlı erişim uygulamaları",
+                                     description="Buraya birden fazla uygulama ekleyebilirsin. "
+                                                 "Bunlar ortadaki uygulama menüsünde görünür ve halka konumu kullanmaz.")
+        available = [(app.get_id(), app.get_display_name()) for app in apps]
+        picker = Adw.ComboRow(title="Uygulama ekle", enable_search=True,
+                              model=Gtk.StringList.new(["Uygulama seç…", *(name for _id, name in available)]))
+        group.add(picker)
+        add = Gtk.Button(label="Ekle", sensitive=False, valign=Gtk.Align.CENTER)
+        add.add_css_class("suggested-action")
+        picker.add_suffix(add)
+        rows = []
+
+        def selected_app():
+            index = picker.get_selected()
+            return available[index - 1][0] if 0 < index <= len(available) else None
+
+        def update_button(*_args):
+            selected = selected_app()
+            add.set_sensitive(not self.apps_error and bool(selected and selected not in self.quick_apps))
+
+        def save(entries):
+            try:
+                if self.apps_error:
+                    raise ValueError(self.apps_error)
+                shortcuts.save_json(shortcuts.RING_APPS_CONFIG, entries)
+            except (OSError, ValueError) as error:
+                self.app.notify_error(str(error))
+                return
+            self.quick_apps = tuple(entries)
+            picker.set_selected(0)
+            update_button()
+            show_apps()
+
+        def show_apps():
+            for row in rows:
+                group.remove(row)
+            rows.clear()
+            names = dict(available)
+            for app_id in self.quick_apps:
+                row = Adw.ActionRow(title=GLib.markup_escape_text(names.get(app_id, app_id)))
+                remove = Gtk.Button(icon_name="edit-delete-symbolic", valign=Gtk.Align.CENTER,
+                                    tooltip_text="Hızlı erişimden kaldır")
+                remove.connect("clicked", lambda _button, target=app_id: save(
+                    [app for app in self.quick_apps if app != target]))
+                row.add_suffix(remove)
+                group.add(row)
+                rows.append(row)
+
+        def pin(_button):
+            app_id = selected_app()
+            if app_id and app_id not in self.quick_apps:
+                save([*self.quick_apps, app_id])
+
+        if self.apps_error:
+            group.set_description(self.apps_error)
+            picker.set_sensitive(False)
+        picker.connect("notify::selected", update_button)
+        add.connect("clicked", pin)
+        show_apps()
+        return group
 
     def slot_labels(self):
         return [f"{index}. {self.app.display_action(text) if text else 'Boş'}"

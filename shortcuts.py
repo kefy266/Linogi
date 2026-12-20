@@ -22,6 +22,7 @@ from native_devices import FEATURE_KEYS
 LOG = logging.getLogger(__name__)
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "logi-kontrol" / "shortcuts.json"
 RING_CONFIG = CONFIG.with_name("ring.json")
+RING_APPS_CONFIG = CONFIG.with_name("ring-apps.json")
 DEFAULT_RING = ("Ctrl+C", "Ctrl+V", "PrintScreen", "Mute", "PlayPause", "PrevTrack", "NextTrack", "Alt+Tab")
 KEY_NAMES = {
     "CTRL": "LEFTCTRL", "SHIFT": "LEFTSHIFT", "ALT": "LEFTALT", "META": "LEFTMETA",
@@ -163,6 +164,17 @@ def load_ring():
     if not isinstance(slots, list) or len(slots) != len(DEFAULT_RING) or not all(isinstance(slot, str) for slot in slots):
         raise ValueError("Eylem halkası dosyası geçersiz.")
     return tuple(slots)
+
+
+def load_ring_apps():
+    try:
+        apps = json.loads(RING_APPS_CONFIG.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return ()
+    if not isinstance(apps, list) or any(not isinstance(app, str) or not re.fullmatch(r"[\w.-]+\.desktop", app)
+                                         for app in apps):
+        raise ValueError("Action Ring uygulama listesi geçersiz.")
+    return tuple(dict.fromkeys(apps))
 
 
 def save_json(destination, data):

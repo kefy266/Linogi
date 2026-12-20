@@ -167,6 +167,7 @@ class Application(Adw.Application):
         self.compact = False
         self.short_window = False
         self.section = "buttons"
+        self.in_ring_editor = False
         self.actions = ActionHub(self)
         self.ring_inputs = ring_input.RingInputs(self.actions.show_ring)
         try:
@@ -395,9 +396,11 @@ class Application(Adw.Application):
 
     def refresh_devices(self, *, force=False):
         self.view_revision += 1
+        self.in_ring_editor = False
         self.device = None
         self.back.set_sensitive(True)
         self.refresh.set_sensitive(True)
+        self.refresh.set_visible(True)
         self.back.set_visible(False)
         self.add_device.set_visible(True)
         self.add_profile.set_visible(False)
@@ -413,7 +416,7 @@ class Application(Adw.Application):
 
     def receive_devices(self, devices):
         self.devices = devices
-        if self.device is not None:
+        if self.device is not None or self.in_ring_editor:
             return
         current = {} if self.home_gallery is None else {
             key: badge for _button, _photo, key, badge in self.home_gallery[2]
@@ -505,6 +508,7 @@ class Application(Adw.Application):
 
     def open_device(self, device, *, force=False):
         self.view_revision += 1
+        self.in_ring_editor = False
         key = self.device_key(device)
         if self.device is None or self.device_key(self.device) != key:
             self.section = "buttons"
@@ -516,6 +520,7 @@ class Application(Adw.Application):
         self.title.set_subtitle(device.transport)
         self.back.set_sensitive(True)
         self.refresh.set_sensitive(True)
+        self.refresh.set_visible(True)
         cached = self.details_cache.get(key)
         if cached is not None:
             self.render_details(cached)
@@ -533,6 +538,20 @@ class Application(Adw.Application):
 
         selected = replace(device, battery=None) if force else device
         self.run_job(lambda: self.service.details(selected), loaded, self.show_error)
+
+    def show_ring_editor(self, content):
+        self.view_revision += 1
+        self.in_ring_editor = True
+        self.device = None
+        self.back.set_visible(True)
+        self.back.set_sensitive(True)
+        self.add_device.set_visible(False)
+        self.add_profile.set_visible(False)
+        self.refresh.set_visible(False)
+        self.title.set_title("Action Ring")
+        self.title.set_subtitle("Eylem halkasını düzenle")
+        self.page(content)
+        self.window.present()
 
     def render_details(self, details, *, loading=False):
         if not self.device.managed and self.device.kind != "webcam":

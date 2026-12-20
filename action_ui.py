@@ -179,8 +179,7 @@ class ActionHub:
 
         def assign(_button):
             window.close()
-            self.app.window.present()
-            self.ring_settings()
+            self.ring_settings(section="apps")
 
         add.connect("clicked", assign)
         body.append(add)
@@ -409,51 +408,94 @@ class ActionHub:
         dialog.set_child(toolbar)
         dialog.present(self.app.window)
 
-    def ring_settings(self, preset=None):
-        dialog = Adw.Dialog(title="Eylem halkasını düzenle", content_width=500)
-        toolbar = Adw.ToolbarView()
-        toolbar.add_top_bar(Adw.HeaderBar())
-        group = Adw.PreferencesGroup(
-            title="Halka konumları",
-            description="Konumlar üstten başlayarak saat yönünde sıralanır. Bir eylem seç veya kısayol yaz.",
-            margin_start=18, margin_end=18, margin_top=12, margin_bottom=18,
-        )
+    def ring_settings(self, preset=None, *, section="shortcuts"):
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18, margin_top=20, margin_bottom=20,
+                       margin_start=16, margin_end=16)
+        stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, vhomogeneous=False)
+        switcher = Gtk.StackSwitcher(stack=stack, halign=Gtk.Align.CENTER)
+        body.append(switcher)
+
+        location = Adw.PreferencesGroup(title="Halka konumu",
+                                        description="Konumlar üstten başlayarak saat yönünde sıralanır.")
         choices = Gtk.StringList.new(self.slot_labels())
-        position = Adw.ComboRow(title="Konum", model=choices)
-        entry = Adw.EntryRow(title="Eylem", text=self.slots[0] if preset is None else preset)
-        position.connect("notify::selected", lambda combo, _prop: entry.set_text(
-            self.slots[combo.get_selected()] if preset is None else entry.get_text()
-        ))
-        gallery = Adw.ActionRow(title="Eylem galerisinden seç")
-        browse = Gtk.Button(icon_name="view-list-symbolic", valign=Gtk.Align.CENTER, tooltip_text="Galeriyi aç")
-        browse.connect("clicked", lambda _button: self.gallery(entry.set_text))
-        gallery.add_suffix(browse)
+        position = Adw.ComboRow(title="Konum", model=choices, use_subtitle=True)
+        location.add(position)
+        body.append(location)
+
+        key_group = Adw.PreferencesGroup(title="Kısayollar ve makrolar",
+                                         description="Hazır bir eylem seç veya Ctrl+Shift+S gibi bir kısayol gir.")
+        entry = Adw.EntryRow(title="Kısayol")
+        presets = [(name, action) for name, action in GALLERY.items() if action != "ring"]
+        preset_picker = Adw.ComboRow(title="Hazır eylem", enable_search=True, model=Gtk.StringList.new(
+            ["Eylem seç…", *(name for name, _action in presets)]))
+        key_group.add(preset_picker)
+        key_group.add(entry)
+        stack.add_titled(key_group, "shortcuts", "Kısayollar")
+
+        app_group = Adw.PreferencesGroup(title="Uygulamalar",
+                                         description="Bu konumdan açılacak uygulamayı seç.")
         apps = self.app.installed_apps()
+        app_values = ["", *(f"app:{app.get_id()}" for app in apps)]
         app_picker = Adw.ComboRow(title="Uygulama aç", enable_search=True, model=Gtk.StringList.new(
             ["Uygulama seç…", *(app.get_display_name() for app in apps)]))
+        app_group.add(app_picker)
+        stack.add_titled(app_group, "apps", "Uygulamalar")
+        stack.set_visible_child_name(section)
+        body.append(stack)
 
-        def pick_app(row, _property):
-            index = row.get_selected()
-            if 0 < index <= len(apps):
-                entry.set_text(f"app:{apps[index - 1].get_id()}")
-                row.set_selected(0)
-
-        app_picker.connect("notify::selected", pick_app)
-        for row in (position, entry, gallery, app_picker):
-            group.add(row)
-        error_label = Gtk.Label(wrap=True, visible=False)
+        error_label = Gtk.Label(wrap=True, xalign=0, visible=False)
         error_label.add_css_class("error")
-        save = Gtk.Button(label="Kaydet", halign=Gtk.Align.END)
-        save.add_css_class("suggested-action")
-        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        body.append(group)
         body.append(error_label)
-        save.set_margin_end(18)
-        save.set_margin_bottom(18)
-        body.append(save)
+        buttons = Gtk.Box(spacing=8, halign=Gtk.Align.END)
+        remove = Gtk.Button(label="Atamayı kaldır")
+        save = Gtk.Button(label="Kaydet")
+        save.add_css_class("suggested-action")
+        buttons.append(remove)
+        buttons.append(save)
+        body.append(buttons)
 
-        def update(_button):
-            text = entry.get_text().strip()
+        def selected_value():
+            if stack.get_visible_child_name() == "apps":
+                index = app_picker.get_selected()
+                return app_values[index] if index < len(app_values) else ""
+            return entry.get_text().strip()
+
+        def update_buttons(*_args):
+            index = position.get_selected()
+            if index >= len(self.slots):
+                save.set_sensitive(False)
+                remove.set_sensitive(False)
+                return
+            current = self.slots[index]
+            value = selected_value()
+            save.set_sensitive(bool(value and value != current))
+            remove.set_sensitive(bool(current))
+
+        def load_slot(*_args):
+            index = position.get_selected()
+            if index >= len(self.slots):
+                update_buttons()
+                return
+            current = self.slots[index]
+            direct_app = current.startswith("app:") and ";" not in current
+            app_picker.set_selected(app_values.index(current) if current in app_values else 0)
+            current_shortcut = "" if direct_app else current
+            entry.set_text(preset if preset is not None else current_shortcut)
+            preset_picker.set_selected(0)
+            error_label.set_visible(False)
+            update_buttons()
+
+        def choose_preset(row, _property):
+            index = row.get_selected()
+            if 0 < index <= len(presets):
+                entry.set_text(presets[index - 1][1])
+
+        def update(_button, clear=False):
+            nonlocal preset
+            index = position.get_selected()
+            if index >= len(self.slots):
+                return
+            text = "" if clear else selected_value()
             try:
                 if self.error:
                     raise ValueError(self.error)
@@ -462,19 +504,28 @@ class ActionHub:
                 if any(step.strip() == "ring" for step in text.split(";")):
                     raise ValueError("Halka eylemi kendisini tekrar açamaz.")
                 slots = list(self.slots)
-                slots[position.get_selected()] = text
+                slots[index] = text
                 shortcuts.save_json(shortcuts.RING_CONFIG, slots)
             except (OSError, ValueError) as error:
                 error_label.set_label(str(error))
                 error_label.set_visible(True)
                 return
             self.slots = tuple(slots)
-            dialog.close()
+            preset = None
+            choices.splice(index, 1, [self.slot_labels()[index]])
+            position.set_selected(index)
+            load_slot()
+            self.app.toast.add_toast(Adw.Toast.new("Halka güncellendi."))
 
+        position.connect("notify::selected", load_slot)
+        preset_picker.connect("notify::selected", choose_preset)
+        entry.connect("changed", update_buttons)
+        app_picker.connect("notify::selected", update_buttons)
+        stack.connect("notify::visible-child-name", update_buttons)
+        remove.connect("clicked", update, True)
         save.connect("clicked", update)
-        toolbar.set_content(body)
-        dialog.set_child(toolbar)
-        dialog.present(self.app.window)
+        load_slot()
+        self.app.show_ring_editor(Adw.Clamp(maximum_size=730, tightening_threshold=620, child=body))
 
     def slot_labels(self):
         return [f"{index}. {self.app.display_action(text) if text else 'Boş'}"

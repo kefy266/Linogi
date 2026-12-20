@@ -124,7 +124,9 @@ def fit_picker(picker, width=20):
 
 class Application(Adw.Application):
     def __init__(self):
-        super().__init__(application_id=focus.BUS_NAME)
+        super().__init__(application_id=focus.BUS_NAME, flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
+        self.add_main_option("background", 0, GLib.OptionFlags.NONE, GLib.OptionArg.NONE,
+                             "Start without opening the settings window", None)
         self.window = None
         self.device = None
         self.service = None
@@ -159,8 +161,20 @@ class Application(Adw.Application):
             self.binding_error = str(error)
 
     def do_activate(self):
+        self.start()
+
+    def do_command_line(self, command_line):
+        if command_line.get_options_dict().contains("background"):
+            if self.bindings:
+                self.start(background=True)
+        else:
+            self.activate()
+        return 0
+
+    def start(self, *, background=False):
         if self.window is not None:
-            self.window.present()
+            if not background:
+                self.window.present()
             return
         provider = Gtk.CssProvider()
         provider.load_from_string(CSS)
@@ -227,7 +241,8 @@ class Application(Adw.Application):
         self.toast = Adw.ToastOverlay(child=self.scroll)
         toolbar.set_content(self.toast)
         self.window.set_content(toolbar)
-        self.window.present()
+        if not background:
+            self.window.present()
         self.service = DeviceClient(self.worker_event)
         self.focus = focus.KWinFocus(self.get_dbus_connection(), self.focus_changed)
         self.profiles_available = self.focus.start()

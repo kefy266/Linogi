@@ -29,9 +29,17 @@ Cihaz sayfasında pil ve cihazın HID++ üzerinden sunduğu ayarlar gösterilir.
 
 Profil ve atamalar kullanıcı hesabına kaydedilir. Atama varsa pencereyi kapatmak aracı arka planda bırakır; menüdeki **Tamamen çık** kısayolları durdurur. Solaar’ın kendi kural arayüzü aynı tuşları yönetiyorsa yalnızca bir uygulamadan atama yap.
 
+Linogi’nin pencere açmadan girişte başlaması için proje dizininden:
+
+```sh
+desktop-file-install --dir="${XDG_CONFIG_HOME:-$HOME/.config}/autostart" \
+  --set-key=Exec --set-value="/usr/bin/python3 -B \"$PWD/app.py\" --background" \
+  --set-key=StartupNotify --set-value=false io.github.Linogi.desktop
+```
+
 ## Halka, galeri ve paylaşım
 
-- Üst çubuktaki **Action Ring** sekiz eylemi şeffaf bir halkada simgelerle gösterir. KDE’de halka diğer pencerelerin önünde açılır. Ortadaki ayar ve fare simgeleriyle halkayı düzenleyebilir veya desteklenen bir fare ya da klavye tuşuna atayabilirsin.
+- Üst çubuktaki **Action Ring** sekiz eylemi şeffaf bir halkada simgelerle gösterir. KDE’de halka imlecin bulunduğu ekranda, imlecin çevresinde ve diğer pencerelerin önünde açılır. Ortadaki ayar ve fare simgeleriyle halkayı düzenleyebilir veya desteklenen bir fare ya da klavye tuşuna atayabilirsin.
 - **Eylem galerisi** hazır kısayollar ve makrolar içerir. Logitech Marketplace’e bağlanmaz.
 - **Bilgisayarlar arası paylaşım** fare, klavye ve pano için Deskflow’u açar. Deskflow’u karşı bilgisayarda da kurup eşleştir. Erişilebilir ve eşleştirilmiş KDE Connect cihazlarına dosya veya pano gönderebilirsin. Bu, Logitech Flow ağına bağlanmaz.
 

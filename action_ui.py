@@ -59,6 +59,16 @@ class ActionHub:
         self.ring = window
         window.connect("close-request", self.close_ring)
         window.add_css_class("action-ring")
+        was_active = False
+
+        def activation_changed(ring, _property):
+            nonlocal was_active
+            if ring.is_active():
+                was_active = True
+            elif was_active and self.ring is ring:
+                ring.close()
+
+        window.connect("notify::is-active", activation_changed)
         controller = Gtk.ShortcutController()
         controller.set_scope(Gtk.ShortcutScope.MANAGED)
         controller.add_shortcut(Gtk.Shortcut.new(

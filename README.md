@@ -27,7 +27,7 @@ Cihaz sayfasında pil ve cihazın HID++ üzerinden sunduğu ayarlar gösterilir.
 2. Hazır bir eylem veya açılacak uygulama seç. Özel kombinasyon için `Ctrl+Shift+S`, sıralı eylem için `Ctrl+A; wait:250; Ctrl+C` gibi bir değer yaz. Sıralı eylemlerde `mouse:middle` gibi fare eylemleri ve `app:org.kde.dolphin.desktop` gibi uygulama başlatma adımları da kullanılabilir.
 3. KDE Plasma’da **Profil** listesinden belirli bir uygulamayı seçerek genel atamayı yalnız o uygulamada geçersiz kılabilirsin.
 
-Profil ve atamalar kullanıcı hesabına kaydedilir. Atama varsa pencereyi kapatmak aracı arka planda bırakır; menüdeki **Tamamen çık** kısayolları durdurur. Solaar’ın kendi kural arayüzü aynı tuşları yönetiyorsa yalnızca bir uygulamadan atama yap.
+Profil ve atamalar kullanıcı hesabına kaydedilir. Sistem tepsisinde Linogi simgesi görünür; pencereyi kapattığında Action Ring çalışmaya devam eder. Tepsi simgesinden ayarları yeniden açabilir veya **Tamamen çık** ile Linogi’yi ve kısayolları durdurabilirsin. Solaar’ın kural arayüzü aynı tuşları yönetiyorsa yalnızca bir uygulamadan atama yap.
 
 Linogi’nin pencere açmadan girişte başlaması için proje dizininden:
 

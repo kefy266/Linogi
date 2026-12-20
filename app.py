@@ -23,6 +23,7 @@ import product_art
 import ring_input
 import sharing
 import shortcuts
+from tray import Tray
 
 
 TITLE = "Linogi"
@@ -131,6 +132,7 @@ class Application(Adw.Application):
         self.device = None
         self.service = None
         self.focus = None
+        self.tray = None
         self.profiles_available = False
         self.active_app = ""
         self.binding_error = None
@@ -166,8 +168,7 @@ class Application(Adw.Application):
 
     def do_command_line(self, command_line):
         if command_line.get_options_dict().contains("background"):
-            if self.bindings or self.ring_inputs.entries:
-                self.start(background=True)
+            self.start(background=True)
         else:
             self.activate()
         return 0
@@ -247,6 +248,9 @@ class Application(Adw.Application):
         self.service = DeviceClient(self.worker_event)
         self.focus = focus.KWinFocus(self.get_dbus_connection(), self.focus_changed)
         self.profiles_available = self.focus.start()
+        self.tray = Tray(self.get_dbus_connection(), self.activate, self.actions.show_ring, self.quit)
+        self.tray.start()
+        self.hold()
         self.focus_changed("")
         self.ring_inputs.start()
         if self.binding_error:
@@ -255,6 +259,9 @@ class Application(Adw.Application):
 
     def do_shutdown(self):
         self.ring_inputs.close()
+        if self.tray is not None:
+            self.tray.close()
+            self.release()
         if self.focus is not None:
             self.focus.close()
         if self.service is not None:
@@ -262,7 +269,7 @@ class Application(Adw.Application):
         Adw.Application.do_shutdown(self)
 
     def close_window(self, _window):
-        if self.bindings or self.ring_inputs.entries:
+        if (self.tray and self.tray.available) or self.bindings or self.ring_inputs.entries:
             self.window.set_visible(False)
             return True
         self.quit()
